@@ -40,18 +40,19 @@ describe("New Features Integration: Invoicing, Budget Caps, Alerts, Expenses, Co
     const db = await requireMongoDb();
     const orgOid = new ObjectId(TEST_ORG_ID);
 
-    await collection<MongoOrganization>(db, "organizations").insertOne({
-      _id: orgOid,
-      name: "Feature Test Practice Inc",
-      slug: `feature-test-${Date.now()}`,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
-
     testConsultantId = new ObjectId().toHexString();
     adminUser = createTestUser("admin");
     consultantUser = createTestUser("consultant", { consultantId: testConsultantId });
     supervisorUser = createTestUser("manager");
+
+    await collection<MongoOrganization>(db, "organizations").insertOne({
+      _id: orgOid,
+      name: "Feature Test Practice Inc",
+      slug: `feature-test-${Date.now()}`,
+      createdBy: new ObjectId(adminUser.id),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
 
     const dummyReqRes = { req: { headers: {}, socket: { remoteAddress: "127.0.0.1" } } as any, res: { cookie: () => {}, clearCookie: () => {} } as any };
     adminCaller = appRouter.createCaller({ ...dummyReqRes, user: adminUser });

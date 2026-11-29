@@ -7,6 +7,7 @@ import { publicPlatformScript } from "./_core/publicConfig";
 import { appRouter } from "./routers";
 import { createContext } from "./_core/context";
 import { checkMongoHealth } from "./mongo";
+import { getKeepAliveStatus, startKeepAliveScheduler, stopKeepAliveScheduler } from "./keepAlive";
 
 const port = Number(process.env.PORT || "5000");
 const hostname = "0.0.0.0";
@@ -73,7 +74,7 @@ async function start() {
         status: res.statusCode,
         durationMs: duration,
       };
-      if (url !== "/api/health" || res.statusCode >= 400) {
+      if ((url !== "/api/health" && url !== "/api/ping" && url !== "/health") || res.statusCode >= 400) {
         console.log(JSON.stringify(log));
       }
     });
@@ -84,8 +85,22 @@ async function start() {
   app.use(express.urlencoded({ limit: "2mb", extended: true }));
 
   app.get("/", (_req, res) => res.json({ status: "ok", service: "Nexcore — Consultant Utilization & Billing API", version: "1.0.0" }));
-  
+
+  const handlePing = (_req: express.Request, res: express.Response) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.status(200).json({
+      status: "ok",
+      alive: true,
+      service: "Nexcore ERP API",
+      uptimeSeconds: Math.floor(process.uptime()),
+      timestamp: new Date().toISOString(),
+    });
+  };
+  app.get("/api/ping", handlePing);
+  app.get("/health", handlePing);
+
   app.get("/api/health", async (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
     const mongoHealth = await checkMongoHealth();
     const uptimeSec = Math.floor(process.uptime());
     const memory = process.memoryUsage();
@@ -101,6 +116,7 @@ async function start() {
         engine: "MongoDB",
         ...mongoHealth,
       },
+      keepAlive: getKeepAliveStatus(),
       memory: {
         rssMb: Math.round(memory.rss / (1024 * 1024)),
         heapUsedMb: Math.round(memory.heapUsed / (1024 * 1024)),
@@ -121,8 +137,15 @@ async function start() {
     process.exit(1);
   });
 
+  const shutdown = () => {
+    stopKeepAliveScheduler();
+  };
+  process.on("SIGTERM", shutdown);
+  process.on("SIGINT", shutdown);
+
   server.listen(port, hostname, async () => {
     console.log(`[NEXOR] Backend API server listening on http://${hostname}:${port} (env: ${process.env.NODE_ENV || "development"})`);
+    startKeepAliveScheduler();
     const mongoHealth = await checkMongoHealth();
     if (mongoHealth.connected) {
       console.log(`[NEXOR] Database connected: ${mongoHealth.database} (${mongoHealth.topology}, transactions: ${mongoHealth.transactionsSupported ? "supported" : "standalone compensating fallback"})`);

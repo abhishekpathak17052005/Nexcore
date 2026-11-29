@@ -34,6 +34,12 @@ services:
         sync: false
       - key: PASSWORD_RESET_CONSOLE_OTP
         value: "false"
+      - key: KEEP_ALIVE_ENABLED
+        value: "true"
+      - key: KEEP_ALIVE_INTERVAL_MINUTES
+        value: "12"
+      - key: KEEP_ALIVE_URLS
+        value: "https://nexcore-backend-z808.onrender.com/api/ping,https://nexcore-frontend.onrender.com/api/ping"
 
   # 2. Frontend Client Service
   - type: web
