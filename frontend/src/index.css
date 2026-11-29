@@ -1301,69 +1301,6 @@ tbody tr:hover, tbody tr:focus { background: #F7FBFB; }
   color: #047857;
 }
 
-/* Floating Screen-Edge Navigator Pill & Popover */
-.floating-navigator-wrapper {
-  position: fixed;
-  bottom: 24px;
-  left: 24px;
-  z-index: 998;
-}
-
-.floating-navigator-toggle-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 18px;
-  background: linear-gradient(135deg, #064E3B 0%, #047857 100%);
-  color: #FFFFFF;
-  font-size: 13px;
-  font-weight: 700;
-  border-radius: 9999px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  box-shadow: 0 8px 24px rgba(4, 120, 87, 0.35), 0 2px 6px rgba(0, 0, 0, 0.1);
-  cursor: pointer;
-  transition: all 0.25s ease;
-}
-
-.floating-navigator-toggle-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 30px rgba(4, 120, 87, 0.45);
-  background: linear-gradient(135deg, #047857 0%, #059669 100%);
-}
-
-.floating-nav-popover {
-  position: absolute;
-  bottom: 52px;
-  left: 0;
-  width: 320px;
-  background: #FFFFFF;
-  border: 1px solid #E2E8F0;
-  border-radius: 18px;
-  padding: 18px;
-  box-shadow: 0 24px 60px -12px rgba(15, 23, 42, 0.25), 0 8px 24px rgba(4, 120, 87, 0.12);
-  animation: floating-popover-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-@keyframes floating-popover-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-.floating-nav-popover-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid #F1F5F9;
-}
-
 /* Responsive adjustments */
 @media (max-width: 992px) {
   .enterprise-showcase-layout {
@@ -1392,10 +1329,6 @@ tbody tr:hover, tbody tr:focus { background: #F7FBFB; }
   }
   .showcase-btn-primary, .showcase-btn-secondary {
     justify-content: center;
-  }
-  .floating-navigator-wrapper {
-    bottom: 20px;
-    left: 16px;
   }
 }
 

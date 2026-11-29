@@ -35,10 +35,8 @@ import {
   Send,
   Check,
   ChevronRight,
-  Layers,
   Coins,
   ExternalLink,
-  X,
 } from "lucide-react";
 
 interface LandingPageProps {
@@ -267,7 +265,6 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
   const [subscribed, setSubscribed] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [activeCapability, setActiveCapability] = useState("workspace-portal");
-  const [showFloatingNav, setShowFloatingNav] = useState(false);
 
   useEffect(() => {
     // Ensure feature cards and stat cards on landing page are fully visible
@@ -1066,88 +1063,6 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
           <ArrowUp size={18} />
         </button>
       )}
-
-      {/* Floating Screen-Edge Quick Navigator (Image 6 design) */}
-      <div className="floating-navigator-wrapper">
-        {showFloatingNav && (
-          <div className="floating-nav-popover">
-            <div className="floating-nav-popover-header">
-              <span style={{ fontWeight: 800, fontSize: "13px", color: "#0F172A", display: "flex", alignItems: "center", gap: "6px" }}>
-                <Sparkles size={14} color="#047857" /> Enterprise Navigator
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowFloatingNav(false)}
-                style={{ background: "none", border: "none", cursor: "pointer", color: "#64748B", padding: "4px" }}
-                aria-label="Close Navigator"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="floating-nav-group" style={{ marginBottom: "12px" }}>
-              <span className="floating-nav-group-title">Services & Capabilities</span>
-              <ul className="floating-nav-list">
-                {ENTERPRISE_CAPABILITIES.filter((c) => c.category === "services").map((cap) => (
-                  <li key={cap.id}>
-                    <Link
-                      href={cap.link}
-                      className="floating-nav-item"
-                      onClick={() => setShowFloatingNav(false)}
-                    >
-                      <span>{cap.title}</span>
-                      <ChevronRight size={14} />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="floating-nav-group" style={{ marginBottom: "12px" }}>
-              <span className="floating-nav-group-title">Resources & Compliance</span>
-              <ul className="floating-nav-list">
-                {ENTERPRISE_CAPABILITIES.filter((c) => c.category === "resources").map((cap) => (
-                  <li key={cap.id}>
-                    <Link
-                      href={cap.link}
-                      className="floating-nav-item"
-                      onClick={() => setShowFloatingNav(false)}
-                    >
-                      <span>{cap.title}</span>
-                      <ChevronRight size={14} />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="floating-nav-divider" style={{ margin: "12px 0" }} />
-
-            <button
-              type="button"
-              className="floating-nav-btn-create"
-              onClick={() => {
-                setShowFloatingNav(false);
-                setAuthMode("registerOrg");
-              }}
-            >
-              <span>Create Organization</span>
-              <ArrowRight size={15} />
-            </button>
-          </div>
-        )}
-
-        <button
-          type="button"
-          className="floating-navigator-toggle-btn"
-          onClick={() => setShowFloatingNav((prev) => !prev)}
-          title="Open Floating Enterprise Navigator"
-          aria-expanded={showFloatingNav}
-        >
-          <Layers size={16} />
-          <span>Services & Capabilities</span>
-        </button>
-      </div>
 
       {/* Auth Modal Overlay */}
       {authMode !== "none" && (
