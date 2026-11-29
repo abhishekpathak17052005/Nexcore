@@ -377,7 +377,11 @@ export const appRouter = router({
 
         const consoleOtp = process.env.PASSWORD_RESET_CONSOLE_OTP === "true" && process.env.NODE_ENV !== "production";
         const user = await getAuthUserByEmail(normalizedEmail);
-        if (user?.passwordHash && user.email) {
+        if (!user?.passwordHash || !user.email) {
+          console.info("[Password Reset] Skipped email delivery: no active password account matched the requested email.");
+          return { success: true, delivery: consoleOtp ? "console" : "email" } as const;
+        }
+        {
           const token = consoleOtp ? String(randomInt(100000, 1000000)) : randomBytes(32).toString("hex");
           const tokenHash = createHash("sha256").update(token).digest("hex");
           await savePasswordReset(user._id.toHexString(), tokenHash, new Date(Date.now() + (consoleOtp ? 15 : 60) * 60 * 1000));
@@ -386,20 +390,16 @@ export const appRouter = router({
             console.info(`[Password Reset] OTP for ${maskedEmail}: ${token} (expires in 15 minutes)`);
             return { success: true, delivery: "console" } as const;
           }
-          const apiKey = process.env.RESEND_API_KEY;
-          const from = process.env.AUTH_EMAIL_FROM || process.env.RESEND_FROM_EMAIL || "NEXCORE <onboarding@resend.dev>";
-          const appUrl = (process.env.APP_URL || process.env.FRONTEND_URL || "").replace(/\/$/, "");
-          if (!apiKey || !from || !appUrl) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Password reset email is not configured." });
+          const apiKey = process.env.RESEND_API_KEY?.trim();
+          const from = (process.env.AUTH_EMAIL_FROM || process.env.RESEND_FROM_EMAIL || "NEXCORE <onboarding@resend.dev>").trim();
+          const originHeader = typeof ctx.req.headers.origin === "string" ? ctx.req.headers.origin : "";
+          const appUrl = (process.env.APP_URL || process.env.FRONTEND_URL || originHeader || "").replace(/\/$/, "");
+          const hasCustomSmtp = Boolean(process.env.SMTP_HOST?.trim() && process.env.SMTP_USER?.trim() && process.env.SMTP_PASS?.trim());
+          if ((!apiKey && !hasCustomSmtp) || !from || !appUrl) {
+            throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Password reset email is not configured." });
+          }
           const resetUrl = `${appUrl}/?resetToken=${encodeURIComponent(token)}`;
-          const response = await fetch("https://api.resend.com/emails", {
-            method: "POST",
-            headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-            signal: AbortSignal.timeout(10000),
-            body: JSON.stringify({
-              from,
-              to: [user.email],
-              subject: "Reset your NEXCORE password",
-              html: `
+          const html = `
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -461,20 +461,69 @@ export const appRouter = router({
     </tr>
   </table>
 </body>
-</html>`,
-            }),
-          });
-          if (!response.ok) {
-            const providerError = await response.json().catch(() => null) as { name?: string; message?: string } | null;
-            console.error("Password reset email delivery failed", {
-              status: response.status,
-              code: providerError?.name ?? "unknown",
-              detail: providerError?.message?.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]").slice(0, 300),
+</html>`;
+
+          let sentViaResend = false;
+          let resendStatus: number | null = null;
+          let resendErrorDetail: string | undefined;
+
+          if (apiKey) {
+            const response = await fetch("https://api.resend.com/emails", {
+              method: "POST",
+              headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+              signal: AbortSignal.timeout(10000),
+              body: JSON.stringify({
+                from,
+                to: [user.email],
+                subject: "Reset your NEXCORE password",
+                html,
+              }),
             });
-            if (response.status === 403) {
+            if (response.ok) {
+              sentViaResend = true;
+            } else {
+              resendStatus = response.status;
+              const providerError = await response.json().catch(() => null) as { name?: string; message?: string } | null;
+              resendErrorDetail = providerError?.message?.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]").slice(0, 300);
+              console.error("Password reset email delivery via Resend failed", {
+                status: response.status,
+                code: providerError?.name ?? "unknown",
+                detail: resendErrorDetail,
+              });
+            }
+          }
+
+          if (!sentViaResend && hasCustomSmtp) {
+            try {
+              const smtpHost = process.env.SMTP_HOST!.trim();
+              const smtpPort = Number(process.env.SMTP_PORT || 465);
+              const transporter = nodemailer.createTransport({
+                host: smtpHost,
+                port: smtpPort,
+                secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === "true" : smtpPort === 465,
+                auth: { user: process.env.SMTP_USER!.trim(), pass: process.env.SMTP_PASS!.trim() },
+                connectionTimeout: 10000,
+                greetingTimeout: 10000,
+                socketTimeout: 15000,
+              });
+              await transporter.sendMail({
+                from,
+                to: user.email,
+                subject: "Reset your NEXCORE password",
+                html,
+              });
+              transporter.close();
+              sentViaResend = true;
+            } catch (smtpError) {
+              console.error("Password reset SMTP delivery failed", smtpError instanceof Error ? smtpError.message.slice(0, 200) : "unknown error");
+            }
+          }
+
+          if (!sentViaResend) {
+            if (resendStatus === 403) {
               throw new TRPCError({
                 code: "FORBIDDEN",
-                message: "Resend rejected this email. Verify the sender domain and API key permissions. The Resend test sender can only deliver to allowed test recipients; configure AUTH_EMAIL_FROM with an address on your verified domain for regular delivery.",
+                message: "Resend rejected this email. Verify the sender domain and API key permissions. The Resend test sender can only deliver to allowed test recipients; configure AUTH_EMAIL_FROM with an address on your verified domain (or SMTP_HOST/SMTP_USER/SMTP_PASS) for regular delivery.",
               });
             }
             throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Could not send the password reset email. Please try again later." });

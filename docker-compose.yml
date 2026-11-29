@@ -33,18 +33,23 @@ services:
     environment:
       PORT: 5000
       NODE_ENV: production
-      MONGODB_URI: mongodb://mongodb:27017
-      MONGODB_DB_NAME: consultant_utilization_dashboard
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongodb:27017}
+      MONGODB_DB_NAME: ${MONGODB_DB_NAME:-consultant_utilization_dashboard}
       SESSION_SECRET: ${SESSION_SECRET:-nexcore_secure_session_secret_change_me}
-      APP_ID: nexcore-app
-      COOKIE_SAME_SITE: lax
-      COOKIE_SECURE: false
-      FRONTEND_URL: http://localhost:3000
-      CORS_ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      APP_ID: ${APP_ID:-nexcore-app}
+      COOKIE_SAME_SITE: ${COOKIE_SAME_SITE:-lax}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       AUTH_EMAIL_FROM: ${AUTH_EMAIL_FROM:-NEXCORE <onboarding@resend.dev>}
-      APP_URL: http://localhost:3000
-      PASSWORD_RESET_CONSOLE_OTP: false
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_SECURE: ${SMTP_SECURE:-}
+      PASSWORD_RESET_CONSOLE_OTP: ${PASSWORD_RESET_CONSOLE_OTP:-false}
     depends_on:
       mongodb:
         condition: service_healthy
