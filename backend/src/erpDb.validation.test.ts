@@ -20,4 +20,8 @@ describe("ERP backend validation boundary", () => {
   it("does not claim persistence when the database connection is absent", async () => {
     await expect(createConsultant({ employeeCode: "NS-TEST", firstName: "Test", lastName: "User", email: "test@example.com", role: "Consultant", department: "Delivery", employmentStatus: "Active", weeklyCapacityHours: 40, billingRate: 250, currency: "USD", startDate: "2026-04-01" })).rejects.toThrow("MONGODB_URI is not configured");
   });
+
+  it("accepts INR currency and passes validation boundary before database access", async () => {
+    await expect(createConsultant({ employeeCode: "NS-INR", firstName: "Rupee", lastName: "Consultant", email: "inr@example.com", role: "Consultant", department: "Delivery", employmentStatus: "Active", weeklyCapacityHours: 40, billingRate: 5000, currency: "INR", startDate: "2026-04-01" })).rejects.toThrow("MONGODB_URI is not configured");
+  });
 });

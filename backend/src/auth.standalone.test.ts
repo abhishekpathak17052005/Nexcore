@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { describe, expect, it, beforeEach } from "vitest";
 import { appRouter } from "./routers";
 import { hashPassword, verifyPassword, normalizeEmail } from "./password";

@@ -3,10 +3,11 @@ import type { Consultant, ConsultantFormValues, ConsultantSortKey, CurrencyCode,
 export type { ConsultantSortKey } from "@/types";
 
 export function formatCurrency(value: number, compact = false, currency: CurrencyCode = "USD") {
+  const locale = currency === "INR" ? "en-IN" : "en-US";
   if (compact && value >= 1000) {
-    return new Intl.NumberFormat("en-US", { style: "currency", currency, notation: "compact", maximumFractionDigits: 1 }).format(value);
+    return new Intl.NumberFormat(locale, { style: "currency", currency, notation: "compact", maximumFractionDigits: 1 }).format(value);
   }
-  return new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: 0 }).format(value);
+  return new Intl.NumberFormat(locale, { style: "currency", currency, maximumFractionDigits: 0 }).format(value);
 }
 
 export function formatNumber(value: number) {

@@ -4,7 +4,15 @@ export type UserRole = "admin" | "manager" | "finance" | "consultant" | "user";
 export type UserStatus = "active" | "disabled";
 export type MembershipStatus = "active" | "pending" | "rejected" | "unassigned";
 export type JoinRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
-export type NotificationType = "JOIN_REQUEST_SUBMITTED" | "JOIN_REQUEST_APPROVED" | "JOIN_REQUEST_REJECTED" | "SYSTEM";
+export type NotificationType =
+  | "JOIN_REQUEST_SUBMITTED"
+  | "JOIN_REQUEST_APPROVED"
+  | "JOIN_REQUEST_REJECTED"
+  | "TIMESHEET_SUBMITTED"
+  | "TIMESHEET_APPROVED"
+  | "TIMESHEET_REJECTED"
+  | "RETAINER_ALERT"
+  | "SYSTEM";
 
 export interface User {
   id: string;

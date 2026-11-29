@@ -22,7 +22,7 @@ try {
   // Ignore — any connection failure is reported via checkMongoHealth() instead.
 }
 
-export type CurrencyCode = "USD" | "EUR" | "GBP";
+export type CurrencyCode = "USD" | "EUR" | "GBP" | "INR";
 export type EmploymentStatus = "Active" | "On leave" | "Inactive";
 export type BillingClassification = "Billable" | "Non-billable";
 export type TimeEntryStatus = "Draft" | "Submitted" | "Approved" | "Rejected";
@@ -30,7 +30,15 @@ export type UserRole = "admin" | "manager" | "finance" | "consultant" | "user";
 export type UserStatus = "active" | "disabled";
 export type MembershipStatus = "active" | "pending" | "rejected" | "unassigned";
 export type JoinRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
-export type NotificationType = "JOIN_REQUEST_SUBMITTED" | "JOIN_REQUEST_APPROVED" | "JOIN_REQUEST_REJECTED" | "SYSTEM";
+export type NotificationType =
+  | "JOIN_REQUEST_SUBMITTED"
+  | "JOIN_REQUEST_APPROVED"
+  | "JOIN_REQUEST_REJECTED"
+  | "TIMESHEET_SUBMITTED"
+  | "TIMESHEET_APPROVED"
+  | "TIMESHEET_REJECTED"
+  | "RETAINER_ALERT"
+  | "SYSTEM";
 
 export interface MongoOrganization {
   _id: ObjectId;
@@ -99,7 +107,7 @@ export interface MongoNotification {
 
 export interface ConsultantDocument { _id: ObjectId; organizationId?: ObjectId | null; employeeCode: string; firstName: string; lastName: string; email: string; role: string; department: string; employmentStatus: EmploymentStatus; weeklyCapacityHours: number; billingRate: number; currency: CurrencyCode; startDate: string; createdAt: Date; updatedAt: Date; }
 export interface ClientDocument { _id: ObjectId; organizationId?: ObjectId | null; clientCode: string; name: string; status: "Active" | "Inactive"; defaultCurrency: CurrencyCode; createdAt: Date; updatedAt: Date; }
-export interface ProjectDocument { _id: ObjectId; organizationId?: ObjectId | null; clientId: ObjectId; name: string; status: "Active" | "On hold" | "Closed"; billingCurrency: CurrencyCode; startDate: string | null; endDate: string | null; createdAt: Date; updatedAt: Date; }
+export interface ProjectDocument { _id: ObjectId; organizationId?: ObjectId | null; clientId: ObjectId; name: string; status: "Active" | "On hold" | "Closed"; billingCurrency: CurrencyCode; budgetCapHours?: number | null; budgetCapAmount?: number | null; startDate: string | null; endDate: string | null; createdAt: Date; updatedAt: Date; }
 export interface TimeEntryDocument { _id: ObjectId; organizationId?: ObjectId | null; consultantId: ObjectId; clientId: ObjectId; projectId: ObjectId; workDate: string; description: string; hours: number; billingClassification: BillingClassification; status: TimeEntryStatus; billingRateSnapshot: number | null; currency: CurrencyCode | null; createdBy: ObjectId; createdAt: Date; updatedAt: Date; submittedAt: Date | null; reviewedAt: Date | null; reviewedBy: ObjectId | null; rejectionReason: string | null; }
 export interface ApprovalHistoryDocument { _id: ObjectId; organizationId?: ObjectId | null; timeEntryId: ObjectId; previousStatus: TimeEntryStatus | null; newStatus: TimeEntryStatus; actedBy: ObjectId; rejectionReason: string | null; createdAt: Date; }
 export interface AttendanceDocument {
@@ -125,6 +133,67 @@ export interface UserPresenceDocument {
 export type RetainerType = "HOURS" | "AMOUNT";
 export type RetainerStatus = "DRAFT" | "ACTIVE" | "EXPIRED" | "TERMINATED";
 export type BillingFrequency = "MONTHLY" | "QUARTERLY" | "ANNUALLY";
+
+export type InvoiceStatus = "Draft" | "Sent" | "Paid" | "Overdue" | "Cancelled";
+
+export type ExpenseCategory = "Travel" | "Meals" | "Software" | "Equipment" | "Lodging" | "Other";
+export type ExpenseStatus = "Draft" | "Submitted" | "Approved" | "Rejected";
+
+export interface ExpenseDocument {
+  _id: ObjectId;
+  organizationId?: ObjectId | null;
+  consultantId: ObjectId;
+  clientId: ObjectId;
+  projectId: ObjectId;
+  expenseDate: string;
+  category: ExpenseCategory;
+  description: string;
+  amount: number;
+  currency: CurrencyCode;
+  isBillable: boolean;
+  isReimbursable: boolean;
+  status: ExpenseStatus;
+  receiptUrl?: string | null;
+  submittedAt?: Date | null;
+  reviewedAt?: Date | null;
+  reviewedBy?: ObjectId | null;
+  rejectionReason?: string | null;
+  createdBy: ObjectId;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface InvoiceItem {
+  id: string;
+  description: string;
+  hours?: number | null;
+  rate?: number | null;
+  amount: number;
+  timeEntryIds?: ObjectId[];
+}
+
+export interface InvoiceDocument {
+  _id: ObjectId;
+  organizationId?: ObjectId | null;
+  invoiceNumber: string;
+  clientId: ObjectId;
+  projectId?: ObjectId | null;
+  issueDate: string;
+  dueDate: string;
+  status: InvoiceStatus;
+  currency: CurrencyCode;
+  items: InvoiceItem[];
+  subtotal: number;
+  taxPercent: number;
+  taxAmount: number;
+  total: number;
+  notes?: string | null;
+  paymentTerms?: string | null;
+  paidAt?: Date | null;
+  createdBy: ObjectId;
+  createdAt: Date;
+  updatedAt: Date;
+}
 
 export interface RetainerDocument {
   _id: ObjectId;
@@ -229,6 +298,19 @@ async function ensureIndexes(db: Db) {
     db.collection<UserPresenceDocument>("userPresence").createIndexes([{ key: { organizationId: 1, userId: 1 }, unique: true }, { key: { lastSeenAt: 1 }, expireAfterSeconds: 600 }]),
     db.collection("rateLimits").createIndex({ resetAt: 1 }, { expireAfterSeconds: 0 }),
     db.collection<RetainerDocument>("retainers").createIndexes([{ key: { clientId: 1 } }, { key: { status: 1 } }, { key: { endDate: 1 } }, { key: { organizationId: 1 } }, { key: { clientId: 1, projectId: 1 } }]),
+    db.collection<InvoiceDocument>("invoices").createIndexes([
+      { key: { organizationId: 1, invoiceNumber: 1 }, unique: true },
+      { key: { clientId: 1 } },
+      { key: { status: 1 } },
+      { key: { issueDate: -1 } },
+      { key: { dueDate: 1 } },
+      { key: { organizationId: 1 } },
+    ]),
+    db.collection<ExpenseDocument>("expenses").createIndexes([
+      { key: { organizationId: 1, consultantId: 1, expenseDate: -1 } },
+      { key: { organizationId: 1, projectId: 1 } },
+      { key: { organizationId: 1, status: 1 } },
+    ]),
   ]);
 }
 

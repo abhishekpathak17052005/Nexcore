@@ -1,5 +1,5 @@
 export type ReportingPeriod = "this-week" | "this-month" | "last-month" | "this-quarter" | "custom";
-export type CurrencyCode = "USD" | "EUR" | "GBP";
+export type CurrencyCode = "USD" | "EUR" | "GBP" | "INR";
 
 export function utilizationFormula(billableHours: number, availableHours: number): number | null {
   return availableHours > 0 ? Math.round((billableHours / availableHours) * 1000) / 10 : null;

@@ -6,6 +6,8 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import * as erp from "./erpDb";
 import * as retainerDb from "./retainerDb";
+import * as invoiceDb from "./invoiceDb";
+import * as expenseDb from "./expenseDb";
 import {
   countAdmins,
   createPasswordUser,
@@ -16,6 +18,7 @@ import {
   setUserStatus,
   upsertUser,
   createOrganization,
+  updateOrganization,
   getOrganizationById,
   getOrganizationBySlug,
   searchOrganizations,
@@ -37,7 +40,7 @@ import { createHash, randomInt, randomBytes } from "node:crypto";
 import { consumePasswordReset, consumePasswordResetForUser, savePasswordReset } from "./db";
 import nodemailer from "nodemailer";
 
-const currency = z.enum(["USD", "EUR", "GBP"]);
+const currency = z.enum(["USD", "EUR", "GBP", "INR"]);
 const employmentStatus = z.enum(["Active", "On leave", "Inactive"]);
 const clientStatus = z.enum(["Active", "Inactive"]);
 const projectStatus = z.enum(["Active", "On hold", "Closed"]);
@@ -45,6 +48,22 @@ const billingClassification = z.enum(["Billable", "Non-billable"]);
 const timeEntryStatus = z.enum(["Draft", "Submitted", "Approved", "Rejected"]);
 const userRole = z.enum(["admin", "manager", "finance", "consultant", "user"]);
 const userStatus = z.enum(["active", "disabled"]);
+
+const expenseCategory = z.enum(["Travel", "Meals", "Software", "Equipment", "Lodging", "Other"]);
+const expenseStatus = z.enum(["Draft", "Submitted", "Approved", "Rejected"]);
+const expenseInput = z.object({
+  consultantId: z.string().optional(),
+  clientId: z.string().min(1),
+  projectId: z.string().min(1),
+  expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  category: expenseCategory,
+  description: z.string().trim().min(1).max(500),
+  amount: z.number().positive(),
+  currency,
+  isBillable: z.boolean().default(true),
+  isReimbursable: z.boolean().default(true),
+  receiptUrl: z.string().url().optional().nullable(),
+});
 
 const consultantInput = z.object({
   employeeCode: z.string().trim().min(1).max(32),
@@ -72,6 +91,8 @@ const projectInput = z.object({
   name: z.string().trim().min(1).max(200),
   status: projectStatus,
   billingCurrency: currency,
+  budgetCapHours: z.number().min(0).max(100000).nullable().optional(),
+  budgetCapAmount: z.number().min(0).max(1000000000).nullable().optional(),
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
 });
@@ -105,6 +126,40 @@ const retainerInput = z.object({
   endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   rolloverAllowed: z.boolean(),
   alertThresholdPercent: z.coerce.number().min(0).max(100),
+});
+
+const invoiceStatus = z.enum(["Draft", "Sent", "Paid", "Overdue", "Cancelled"]);
+
+const createInvoiceInput = z.object({
+  clientId: z.string().min(1),
+  projectId: z.string().min(1).nullable().optional(),
+  issueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  currency,
+  items: z.array(
+    z.object({
+      description: z.string().trim().min(1).max(500),
+      hours: z.coerce.number().positive().nullable().optional(),
+      rate: z.coerce.number().nonnegative().nullable().optional(),
+      amount: z.coerce.number().nonnegative(),
+      timeEntryIds: z.array(z.string()).optional(),
+    })
+  ).min(1),
+  taxPercent: z.coerce.number().min(0).max(100).default(0),
+  notes: z.string().trim().max(1000).nullable().optional(),
+  paymentTerms: z.string().trim().max(100).nullable().optional(),
+});
+
+const generateInvoiceInput = z.object({
+  clientId: z.string().min(1),
+  projectId: z.string().min(1).nullable().optional(),
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  issueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  taxPercent: z.coerce.number().min(0).max(100).default(0),
+  notes: z.string().trim().max(1000).nullable().optional(),
+  paymentTerms: z.string().trim().max(100).nullable().optional(),
 });
 
 export const appRouter = router({
@@ -622,6 +677,23 @@ export const appRouter = router({
       if (!ctx.user.organizationId) return null;
       return getOrganizationById(ctx.user.organizationId);
     }),
+    update: adminProcedure
+      .input(
+        z.object({
+          name: z.string().trim().min(2, "Name must be at least 2 characters").max(100),
+          description: z.string().trim().max(500).optional().nullable(),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        if (!ctx.user.organizationId) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "You are not assigned to an organization." });
+        }
+        return updateOrganization({
+          organizationId: ctx.user.organizationId,
+          name: input.name,
+          description: input.description,
+        });
+      }),
   }),
   joinRequests: router({
     submit: protectedProcedure
@@ -843,6 +915,7 @@ export const appRouter = router({
     get: permissionProcedure("projects.read").input(z.object({ id: z.string().min(1) })).query(({ ctx, input }) => erp.getProject(input.id, ctx.user)),
     create: permissionProcedure("projects.manage").input(projectInput).mutation(({ ctx, input }) => erp.createProject(input, ctx.user)),
     update: permissionProcedure("projects.manage").input(z.object({ id: z.string().min(1), data: projectInput })).mutation(({ ctx, input }) => erp.updateProject(input.id, input.data, ctx.user)),
+    budgetSummaries: permissionProcedure("projects.read").query(({ ctx }) => erp.listProjectBudgetSummaries(ctx.user)),
   }),
   timeEntries: router({
     list: permissionProcedure("time.read").input(z.object({ consultantId: z.string().optional(), clientId: z.string().optional(), projectId: z.string().optional(), billingClassification: billingClassification.optional(), status: timeEntryStatus.optional(), from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), query: z.string().max(200).optional(), page: z.number().int().positive().default(1), pageSize: z.number().int().positive().max(100).default(50) }).default({ page: 1, pageSize: 50 })).query(({ ctx, input }) => erp.listTimeEntries(input, ctx.user)),
@@ -854,6 +927,27 @@ export const appRouter = router({
     reject: permissionProcedure("time.approve").input(z.object({ id: z.string().min(1), reason: z.string().trim().min(1).max(2000) })).mutation(({ ctx, input }) => erp.transitionTimeEntry(input.id, "Rejected", ctx.user, input.reason)),
     returnToDraft: permissionProcedure("time.approve").input(z.object({ id: z.string().min(1) })).mutation(({ ctx, input }) => erp.transitionTimeEntry(input.id, "Draft", ctx.user)),
     approvalHistory: permissionProcedure("time.read").input(z.object({ id: z.string().min(1) })).query(({ ctx, input }) => erp.listApprovalHistory(input.id, ctx.user)),
+    saveWeekly: permissionProcedure("time.write")
+      .input(
+        z.object({
+          consultantId: z.string().min(1),
+          weekStartDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+          weekEndDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+          entries: z.array(
+            z.object({
+              id: z.string().optional(),
+              clientId: z.string().min(1),
+              projectId: z.string().min(1),
+              workDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+              hours: z.number().min(0).max(24),
+              description: z.string().optional(),
+              billingClassification: billingClassification.optional(),
+            })
+          ),
+          submitAll: z.boolean().default(false),
+        })
+      )
+      .mutation(({ ctx, input }) => erp.saveWeeklyTimeEntries(input, ctx.user)),
     metrics: permissionProcedure("metrics.utilization").input(z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), consultantId: z.string().optional(), clientId: z.string().optional(), projectId: z.string().optional() }).default({})).query(({ ctx, input }) => erp.timeEntryMetrics(input, ctx.user)),
   }),
   retainers: router({
@@ -865,6 +959,176 @@ export const appRouter = router({
     terminate: permissionProcedure("clients.manage").input(z.object({ id: z.string().min(1) })).mutation(({ ctx, input }) => retainerDb.terminateRetainer(input.id, ctx.user)),
     usage: permissionProcedure("clients.read").input(z.object({ id: z.string().min(1) })).query(({ ctx, input }) => retainerDb.getRetainerUsage(input.id, ctx.user)),
     alerts: permissionProcedure("clients.read").query(({ ctx }) => retainerDb.getRetainerAlerts(ctx.user)),
+  }),
+  alerts: router({
+    operational: permissionProcedure("clients.read").query(async ({ ctx }) => {
+      const [erpAlerts, retainerAlerts] = await Promise.all([
+        erp.getOperationalAlerts(ctx.user),
+        retainerDb.getRetainerAlerts(ctx.user),
+      ]);
+      const mappedRetainerAlerts = retainerAlerts.map((ra) => ({
+        id: `retainer-${ra.retainerId}-${ra.type}`,
+        category: "RETAINER" as const,
+        title: `Retainer: ${ra.retainerName}`,
+        message: ra.message,
+        severity: ra.severity === "critical" ? ("critical" as const) : ("warning" as const),
+        targetRoute: `/retainers?retainerId=${encodeURIComponent(ra.retainerId)}`,
+        metadata: { retainerId: ra.retainerId, type: ra.type },
+        createdAt: new Date().toISOString(),
+      }));
+      return [...erpAlerts, ...mappedRetainerAlerts];
+    }),
+  }),
+  invoices: router({
+    list: permissionProcedure("clients.read")
+      .input(
+        z.object({
+          clientId: z.string().optional(),
+          projectId: z.string().optional(),
+          status: invoiceStatus.optional(),
+          currency: currency.optional(),
+          from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+          to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+          query: z.string().max(200).optional(),
+          page: z.number().int().positive().default(1),
+          pageSize: z.number().int().positive().max(100).default(50),
+        }).default({ page: 1, pageSize: 50 })
+      )
+      .query(({ ctx, input }) => invoiceDb.listInvoices(input, ctx.user)),
+    get: permissionProcedure("clients.read")
+      .input(z.object({ id: z.string().min(1) }))
+      .query(({ ctx, input }) => invoiceDb.getInvoice(input.id, ctx.user)),
+    create: permissionProcedure("clients.manage")
+      .input(createInvoiceInput)
+      .mutation(({ ctx, input }) => invoiceDb.createInvoice(input, ctx.user)),
+    generateFromTime: permissionProcedure("clients.manage")
+      .input(generateInvoiceInput)
+      .mutation(({ ctx, input }) => invoiceDb.generateInvoiceFromTimeEntries(input, ctx.user)),
+    updateStatus: permissionProcedure("clients.manage")
+      .input(z.object({ id: z.string().min(1), status: invoiceStatus }))
+      .mutation(({ ctx, input }) => invoiceDb.updateInvoiceStatus(input.id, input.status, ctx.user)),
+    delete: permissionProcedure("clients.manage")
+      .input(z.object({ id: z.string().min(1) }))
+      .mutation(({ ctx, input }) => invoiceDb.deleteInvoice(input.id, ctx.user)),
+    metrics: permissionProcedure("clients.read")
+      .query(({ ctx }) => invoiceDb.invoiceMetrics(ctx.user)),
+  }),
+  expenses: router({
+    list: permissionProcedure("time.read")
+      .input(
+        z.object({
+          consultantId: z.string().optional(),
+          clientId: z.string().optional(),
+          projectId: z.string().optional(),
+          category: expenseCategory.optional(),
+          status: expenseStatus.optional(),
+          from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+          to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+          query: z.string().max(200).optional(),
+          page: z.number().int().positive().default(1),
+          pageSize: z.number().int().positive().max(100).default(50),
+        }).default({ page: 1, pageSize: 50 })
+      )
+      .query(({ ctx, input }) => expenseDb.listExpenses(input, ctx.user)),
+    get: permissionProcedure("time.read")
+      .input(z.object({ id: z.string().min(1) }))
+      .query(({ ctx, input }) => expenseDb.getExpense(input.id, ctx.user)),
+    create: permissionProcedure("time.read")
+      .input(expenseInput)
+      .mutation(({ ctx, input }) => expenseDb.createExpense(input, ctx.user)),
+    update: permissionProcedure("time.read")
+      .input(z.object({ id: z.string().min(1), data: expenseInput }))
+      .mutation(({ ctx, input }) => expenseDb.updateExpense(input.id, input.data, ctx.user)),
+    submit: permissionProcedure("time.read")
+      .input(z.object({ id: z.string().min(1) }))
+      .mutation(({ ctx, input }) => expenseDb.submitExpense(input.id, ctx.user)),
+    approve: permissionProcedure("time.approve")
+      .input(z.object({ id: z.string().min(1) }))
+      .mutation(({ ctx, input }) => expenseDb.approveExpense(input.id, ctx.user)),
+    reject: permissionProcedure("time.approve")
+      .input(z.object({ id: z.string().min(1), reason: z.string().min(1) }))
+      .mutation(({ ctx, input }) => expenseDb.rejectExpense(input.id, input.reason, ctx.user)),
+    delete: permissionProcedure("time.read")
+      .input(z.object({ id: z.string().min(1) }))
+      .mutation(({ ctx, input }) => expenseDb.deleteExpense(input.id, ctx.user)),
+    metrics: permissionProcedure("time.read")
+      .query(({ ctx }) => expenseDb.getExpenseMetrics(ctx.user)),
+  }),
+  ai: router({
+    chat: protectedProcedure
+      .input(
+        z.object({
+          messages: z.array(
+            z.object({
+              role: z.enum(["system", "user", "assistant"]),
+              content: z.string(),
+            })
+          ),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const [metrics, alerts, budgetSummaries, consultants] = await Promise.all([
+          erp.timeEntryMetrics({}, ctx.user).catch(() => null),
+          erp.getOperationalAlerts(ctx.user).catch(() => []),
+          erp.listProjectBudgetSummaries(ctx.user).catch(() => []),
+          erp.listConsultants(ctx.user).catch(() => []),
+        ]);
+
+        const lastUserMessage = input.messages[input.messages.length - 1]?.content?.toLowerCase() ?? "";
+
+        // 1. Attempt LLM invocation if credentials exist
+        try {
+          const { invokeLLM } = await import("./_core/llm");
+          const systemPrompt = `You are NEXCORE Practice Copilot, an AI operations specialist for a professional consulting services firm.
+Current Organization Context:
+- Active Consultants: ${consultants.filter(c => c.employmentStatus === "Active").length}
+- Approved Billable Hours: ${metrics?.approvedBillableHours ?? 0}
+- Approved Non-Billable Hours: ${metrics?.approvedNonBillableHours ?? 0}
+- Pending Approvals in Queue: ${metrics?.pendingApproval ?? 0}
+- Active Operational Alerts: ${alerts.length}
+- Projects Monitored: ${budgetSummaries.length}
+Projects at or approaching budget cap: ${budgetSummaries.filter(b => b.status !== "NORMAL").map(b => `${b.name} (${b.status})`).join(", ") || "None"}
+
+Provide precise, professional, actionable, and executive-ready consulting practice guidance. Use markdown tables and lists where appropriate.`;
+
+          const response = await invokeLLM({
+            messages: [
+              { role: "system", content: systemPrompt },
+              ...input.messages.map(m => ({ role: m.role as any, content: m.content })),
+            ],
+          });
+
+          const choice = response.choices?.[0]?.message?.content;
+          if (choice && typeof choice === "string") {
+            return choice;
+          }
+        } catch {
+          // Fall through to deterministic intelligence engine
+        }
+
+        // 2. Intelligent Deterministic Fallback Engine
+        if (lastUserMessage.includes("utilization") || lastUserMessage.includes("billable")) {
+          return `### 📊 Practice Utilization Intelligence\n\n- **Approved Billable Hours:** ${metrics?.approvedBillableHours ?? 0} hrs\n- **Non-Billable Hours:** ${metrics?.approvedNonBillableHours ?? 0} hrs\n- **Active Practitioners:** ${consultants.filter(c => c.employmentStatus === "Active").length}\n\n*Guidance:* Check the **Utilization** dashboard for consultant heatmaps and capacity distribution.`;
+        }
+
+        if (lastUserMessage.includes("budget") || lastUserMessage.includes("cap")) {
+          const flagged = budgetSummaries.filter(b => b.status !== "NORMAL");
+          if (flagged.length === 0) {
+            return `### 🛡️ Project Budget Governance\n\nAll **${budgetSummaries.length} monitored projects** are currently operating safely within their contracted hours and monetary caps (<80% burn rate).`;
+          }
+          return `### ⚠️ Budget Cap Advisory\n\nThere are **${flagged.length} projects** requiring attention:\n\n${flagged.map(b => `- **${b.name}**: ${b.status === "EXCEEDED" ? "🔴 Limit Exceeded" : "🟡 Approaching Cap (≥80%)"} (${b.approvedBillableHours}h logged)`).join("\n")}\n\nReview them in **Clients & Projects** or the **Alert Center**.`;
+        }
+
+        if (lastUserMessage.includes("approval") || lastUserMessage.includes("queue") || lastUserMessage.includes("pending")) {
+          return `### ⏱️ Timesheet Review Queue\n\n- **Pending Review:** ${metrics?.pendingApproval ?? 0} submitted timesheets.\n- **Governance Policy:** Anti-self-approval is strictly enforced across all workflows.\n\nYou can review and approve batches in the **Approvals** queue.`;
+        }
+
+        if (lastUserMessage.includes("alert") || lastUserMessage.includes("governance")) {
+          return `### 🚨 Operational Governance Status\n\nCurrently tracking **${alerts.length} active alerts** across project budgets, review queue latency, and retainer contract ceilings.\n\nOpen the **Operational Alert Center** for full details and 1-click remediation.`;
+        }
+
+        return `Hello ${ctx.user.name ?? "there"}! I am your **NEXCORE Practice Copilot**.\n\nI can assist you with:\n- **Utilization Analysis**: Billable vs non-billable ratio and capacity.\n- **Budget Cap Alerts**: Projects approaching or exceeding contracted limits.\n- **Approval Queue**: Reviewing pending timesheets awaiting supervisor action.\n- **Expense Governance**: Tracking project disbursements and reimbursable spend.\n\nHow can I help your consulting operations today?`;
+      }),
   }),
 });
 

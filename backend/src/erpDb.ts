@@ -1,10 +1,10 @@
 import { TRPCError } from "@trpc/server";
 import { ObjectId, type Filter } from "mongodb";
-import { collection, getMongoClient, requireMongoDb, objectId, type ApprovalHistoryDocument, type AttendanceDocument, type ClientDocument, type ConsultantDocument, type ProjectDocument, type TimeEntryDocument, type UserPresenceDocument } from "./mongo";
+import { collection, getMongoClient, requireMongoDb, objectId, type ApprovalHistoryDocument, type AttendanceDocument, type ClientDocument, type ConsultantDocument, type ProjectDocument, type TimeEntryDocument, type UserPresenceDocument, type MongoUser } from "./mongo";
 import { assertNotSelfApproval, assertRecordScope, assertOrganizationScope, hasPermission } from "./authorization";
 import type { User } from "./types";
 import { redactFinancialValues } from "./financialAccess";
-import { listUsers } from "./db";
+import { listUsers, createNotification } from "./db";
 
 export type { BillingClassification, CurrencyCode, EmploymentStatus, TimeEntryStatus } from "./mongo";
 import type { BillingClassification, CurrencyCode, EmploymentStatus, TimeEntryStatus } from "./mongo";
@@ -38,7 +38,7 @@ export function serializeConsultantResponse(row: ConsultantDocument, actor: User
   }, actor, ["billingRate"] as const);
 }
 function toClient(row: ClientDocument) { return { id: id(row._id), clientCode: row.clientCode, name: row.name, status: row.status, defaultCurrency: row.defaultCurrency, createdAt: date(row.createdAt) ?? "", updatedAt: date(row.updatedAt) ?? "" }; }
-function toProject(row: ProjectDocument) { return { id: id(row._id), clientId: id(row.clientId), name: row.name, status: row.status, billingCurrency: row.billingCurrency, startDate: row.startDate, endDate: row.endDate, createdAt: date(row.createdAt) ?? "", updatedAt: date(row.updatedAt) ?? "" }; }
+function toProject(row: ProjectDocument) { return { id: id(row._id), clientId: id(row.clientId), name: row.name, status: row.status, billingCurrency: row.billingCurrency, budgetCapHours: row.budgetCapHours ?? null, budgetCapAmount: row.budgetCapAmount ?? null, startDate: row.startDate, endDate: row.endDate, createdAt: date(row.createdAt) ?? "", updatedAt: date(row.updatedAt) ?? "" }; }
 function assertEntryScope(actor: User, row: TimeEntryDocument) {
   assertRecordScope(actor, id(row.consultantId));
   assertOrganizationScope(actor, row.organizationId ? id(row.organizationId) : null);
@@ -65,7 +65,7 @@ function toTimeEntry(row: TimeEntryDocument, actor: User) { return redactFinanci
 
 export interface ConsultantInput { employeeCode: string; firstName: string; lastName: string; email: string; role: string; department: string; employmentStatus: EmploymentStatus; weeklyCapacityHours: number; billingRate: number; currency: CurrencyCode; startDate: string; }
 export interface ClientInput { clientCode: string; name: string; status: "Active" | "Inactive"; defaultCurrency: CurrencyCode; }
-export interface ProjectInput { clientId: string; name: string; status: "Active" | "On hold" | "Closed"; billingCurrency: CurrencyCode; startDate?: string | null; endDate?: string | null; }
+export interface ProjectInput { clientId: string; name: string; status: "Active" | "On hold" | "Closed"; billingCurrency: CurrencyCode; budgetCapHours?: number | null; budgetCapAmount?: number | null; startDate?: string | null; endDate?: string | null; }
 export interface TimeEntryInput { consultantId: string; clientId: string; projectId: string; workDate: string; description: string; hours: number; billingClassification: BillingClassification; billingRate?: number | null; currency?: CurrencyCode | null; }
 
 function validateConsultant(input: ConsultantInput) { if (!trim(input.employeeCode) || !trim(input.firstName) || !trim(input.lastName) || !trim(input.email) || !trim(input.role) || !trim(input.department)) throw new TRPCError({ code: "BAD_REQUEST", message: "Consultant identity and organizational fields are required." }); if (!Number.isFinite(input.weeklyCapacityHours) || input.weeklyCapacityHours <= 0) throw new TRPCError({ code: "BAD_REQUEST", message: "Weekly capacity must be greater than zero." }); if (!Number.isFinite(input.billingRate) || input.billingRate < 0) throw new TRPCError({ code: "BAD_REQUEST", message: "Billing rate must be non-negative." }); if (!validDate(input.startDate)) throw new TRPCError({ code: "BAD_REQUEST", message: "Start date must be valid." }); }
@@ -87,8 +87,8 @@ export async function listProjects(actor: User) { assertReferenceScope(actor); c
 export async function getProject(value: string, actor: User) { assertReferenceScope(actor); const db = await requireMongoDb(); const row = await collection<ProjectDocument>(db, "projects").findOne({ _id: recordId(value) }); if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Project not found." }); assertOrganizationScope(actor, row.organizationId ? id(row.organizationId) : null); return toProject(row); }
 function validateProject(input: ProjectInput) { if (!trim(input.name)) throw new TRPCError({ code: "BAD_REQUEST", message: "Project name is required." }); if (input.startDate && !validDate(input.startDate)) throw new TRPCError({ code: "BAD_REQUEST", message: "Project start date must be valid." }); if (input.endDate && !validDate(input.endDate)) throw new TRPCError({ code: "BAD_REQUEST", message: "Project end date must be valid." }); }
 async function assertProjectClient(db: Awaited<ReturnType<typeof requireMongoDb>>, input: ProjectInput) { const client = await collection<ClientDocument>(db, "clients").findOne({ _id: recordId(input.clientId) }); if (!client) throw new TRPCError({ code: "BAD_REQUEST", message: "Project client does not exist." }); return client; }
-export async function createProject(input: ProjectInput, actor?: User) { validateProject(input); const db = await requireMongoDb(); await assertProjectClient(db, input); const now = new Date(); const orgId = actor?.organizationId ? recordId(actor.organizationId) : null; try { const result = await collection<ProjectDocument>(db, "projects").insertOne({ _id: new ObjectId(), organizationId: orgId, ...input, clientId: recordId(input.clientId), name: trim(input.name), startDate: input.startDate ?? null, endDate: input.endDate ?? null, createdAt: now, updatedAt: now }); return getProject(id(result.insertedId), actor ?? ({ role: "admin", consultantId: null } as User)); } catch (error) { return mongoError(error, "Project could not be created."); } }
-export async function updateProject(value: string, input: ProjectInput, actor?: User) { validateProject(input); const db = await requireMongoDb(); await assertProjectClient(db, input); const key = recordId(value); const current = await collection<ProjectDocument>(db, "projects").findOne({ _id: key }); if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Project not found." }); if (actor) assertOrganizationScope(actor, current.organizationId ? id(current.organizationId) : null); try { const result = await collection<ProjectDocument>(db, "projects").updateOne({ _id: key }, { $set: { ...input, clientId: recordId(input.clientId), name: trim(input.name), startDate: input.startDate ?? null, endDate: input.endDate ?? null, updatedAt: new Date() } }); if (!result.matchedCount) throw new TRPCError({ code: "NOT_FOUND", message: "Project not found." }); return getProject(value, actor ?? ({ role: "admin", consultantId: null } as User)); } catch (error) { return mongoError(error, "Project could not be updated."); } }
+export async function createProject(input: ProjectInput, actor?: User) { validateProject(input); const db = await requireMongoDb(); await assertProjectClient(db, input); const now = new Date(); const orgId = actor?.organizationId ? recordId(actor.organizationId) : null; try { const result = await collection<ProjectDocument>(db, "projects").insertOne({ _id: new ObjectId(), organizationId: orgId, ...input, clientId: recordId(input.clientId), name: trim(input.name), budgetCapHours: input.budgetCapHours ?? null, budgetCapAmount: input.budgetCapAmount ?? null, startDate: input.startDate ?? null, endDate: input.endDate ?? null, createdAt: now, updatedAt: now }); return getProject(id(result.insertedId), actor ?? ({ role: "admin", consultantId: null } as User)); } catch (error) { return mongoError(error, "Project could not be created."); } }
+export async function updateProject(value: string, input: ProjectInput, actor?: User) { validateProject(input); const db = await requireMongoDb(); await assertProjectClient(db, input); const key = recordId(value); const current = await collection<ProjectDocument>(db, "projects").findOne({ _id: key }); if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Project not found." }); if (actor) assertOrganizationScope(actor, current.organizationId ? id(current.organizationId) : null); try { const result = await collection<ProjectDocument>(db, "projects").updateOne({ _id: key }, { $set: { ...input, clientId: recordId(input.clientId), name: trim(input.name), budgetCapHours: input.budgetCapHours ?? null, budgetCapAmount: input.budgetCapAmount ?? null, startDate: input.startDate ?? null, endDate: input.endDate ?? null, updatedAt: new Date() } }); if (!result.matchedCount) throw new TRPCError({ code: "NOT_FOUND", message: "Project not found." }); return getProject(value, actor ?? ({ role: "admin", consultantId: null } as User)); } catch (error) { return mongoError(error, "Project could not be updated."); } }
 
 async function resolveContext(db: Awaited<ReturnType<typeof requireMongoDb>>, input: TimeEntryInput) { const consultantId = recordId(input.consultantId); const clientId = recordId(input.clientId); const projectId = recordId(input.projectId); const [consultant, client, project] = await Promise.all([collection<ConsultantDocument>(db, "consultants").findOne({ _id: consultantId }), collection<ClientDocument>(db, "clients").findOne({ _id: clientId }), collection<ProjectDocument>(db, "projects").findOne({ _id: projectId })]); if (!consultant || !client || !project) throw new TRPCError({ code: "BAD_REQUEST", message: "Consultant, client, and project relationships must be valid." }); if (!project.clientId.equals(clientId)) throw new TRPCError({ code: "BAD_REQUEST", message: "Project must belong to the selected client." }); return { consultantId, clientId, projectId, consultant, client, project }; }
 function duplicateFilter(input: TimeEntryInput, exclude?: ObjectId): Filter<TimeEntryDocument> { return { ...(exclude ? { _id: { $ne: exclude } } : {}), consultantId: recordId(input.consultantId), clientId: recordId(input.clientId), projectId: recordId(input.projectId), workDate: input.workDate, description: trim(input.description), hours: input.hours, billingClassification: input.billingClassification }; }
@@ -231,6 +231,84 @@ async function checkReplicaSet(mongoClient: { db: () => { admin: () => { serverS
   return isReplicaSetDeployment;
 }
 
+async function notifyTimesheetTransition(
+  db: any,
+  entry: TimeEntryDocument,
+  nextStatus: TimeEntryStatus,
+  actor: User,
+  rejectionReason?: string
+) {
+  try {
+    if (!entry.organizationId) return;
+
+    let projectLabel = "Assigned Project";
+    if (entry.projectId) {
+      const proj = await collection<ProjectDocument>(db, "projects").findOne({ _id: entry.projectId });
+      if (proj?.name) projectLabel = proj.name;
+    }
+
+    if (nextStatus === "Submitted") {
+      const managersAndAdmins = await collection<MongoUser>(db, "users")
+        .find({
+          organizationId: entry.organizationId,
+          role: { $in: ["admin", "manager"] },
+          status: "active",
+        })
+        .toArray();
+
+      const actorName = actor.name?.trim() || "A consultant";
+      for (const recipient of managersAndAdmins) {
+        if (recipient._id.toHexString() === actor.id) continue;
+        await createNotification({
+          recipientUserId: recipient._id,
+          organizationId: entry.organizationId,
+          type: "TIMESHEET_SUBMITTED",
+          title: "Timesheet Submitted for Review",
+          message: `${actorName} submitted ${entry.hours}h for ${projectLabel} on ${entry.workDate}.`,
+          relatedRequestId: entry._id,
+        });
+      }
+    } else if (nextStatus === "Approved") {
+      if (entry.createdBy.toHexString() !== actor.id) {
+        const actorName = actor.name?.trim() || "Manager";
+        await createNotification({
+          recipientUserId: entry.createdBy,
+          organizationId: entry.organizationId,
+          type: "TIMESHEET_APPROVED",
+          title: "Timesheet Approved",
+          message: `Your timesheet of ${entry.hours}h for ${projectLabel} on ${entry.workDate} was approved by ${actorName}.`,
+          relatedRequestId: entry._id,
+        });
+      }
+    } else if (nextStatus === "Rejected") {
+      const actorName = actor.name?.trim() || "Manager";
+      const reasonText = rejectionReason?.trim() ? ` Reason: ${rejectionReason.trim()}` : "";
+      await createNotification({
+        recipientUserId: entry.createdBy,
+        organizationId: entry.organizationId,
+        type: "TIMESHEET_REJECTED",
+        title: "Timesheet Needs Revision",
+        message: `Your timesheet of ${entry.hours}h for ${projectLabel} on ${entry.workDate} was rejected by ${actorName}.${reasonText}`,
+        relatedRequestId: entry._id,
+      });
+    } else if (nextStatus === "Draft") {
+      if (entry.createdBy.toHexString() !== actor.id) {
+        const actorName = actor.name?.trim() || "Manager";
+        await createNotification({
+          recipientUserId: entry.createdBy,
+          organizationId: entry.organizationId,
+          type: "SYSTEM",
+          title: "Timesheet Returned to Draft",
+          message: `Your timesheet of ${entry.hours}h for ${projectLabel} on ${entry.workDate} was returned to draft by ${actorName}.`,
+          relatedRequestId: entry._id,
+        });
+      }
+    }
+  } catch (err) {
+    console.error("[Notification] Failed to dispatch timesheet notification:", err);
+  }
+}
+
 export async function transitionTimeEntry(value: string, nextStatus: TimeEntryStatus, actor: User, rejectionReason?: string) {
   const db = await requireMongoDb();
   const mongoClient = await getMongoClient();
@@ -303,6 +381,10 @@ export async function transitionTimeEntry(value: string, nextStatus: TimeEntrySt
         output = updated ? toTimeEntry(updated, actor) : null;
       });
       if (!output) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Approval transition did not return the updated record." });
+      const currentDoc = await collection<TimeEntryDocument>(db, "timeEntries").findOne({ _id: key });
+      if (currentDoc) {
+        void notifyTimesheetTransition(db, currentDoc, nextStatus, actor, rejectionReason);
+      }
       return output;
     } catch (error) {
       if (error instanceof TRPCError) throw error;
@@ -382,8 +464,210 @@ export async function transitionTimeEntry(value: string, nextStatus: TimeEntrySt
 
     const updated = await entries.findOne({ _id: key });
     if (!updated) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Approval transition did not return the updated record." });
+    void notifyTimesheetTransition(db, updated, nextStatus, actor, rejectionReason);
     return toTimeEntry(updated, actor);
   }
+}
+
+export interface WeeklyEntryPayload {
+  id?: string;
+  clientId: string;
+  projectId: string;
+  workDate: string;
+  hours: number;
+  description?: string;
+  billingClassification?: BillingClassification;
+}
+
+export interface SaveWeeklyInput {
+  consultantId: string;
+  weekStartDate: string;
+  weekEndDate: string;
+  entries: WeeklyEntryPayload[];
+  submitAll?: boolean;
+}
+
+export async function saveWeeklyTimeEntries(input: SaveWeeklyInput, actor: User) {
+  assertRecordScope(actor, input.consultantId);
+  const db = await requireMongoDb();
+  const consultantKey = recordId(input.consultantId);
+  const consultant = await collection<ConsultantDocument>(db, "consultants").findOne({ _id: consultantKey });
+  if (!consultant) throw new TRPCError({ code: "NOT_FOUND", message: "Consultant not found." });
+  assertOrganizationScope(actor, consultant.organizationId ? id(consultant.organizationId) : null);
+
+  const timeEntriesCol = collection<TimeEntryDocument>(db, "timeEntries");
+  const now = new Date();
+  const actorId = recordId(actor.id);
+  const orgId = consultant.organizationId ?? (actor.organizationId ? recordId(actor.organizationId) : null);
+
+  const projectIds = Array.from(new Set(input.entries.map((e) => e.projectId).filter(Boolean)));
+  const projects = await collection<ProjectDocument>(db, "projects").find({ _id: { $in: projectIds.map(recordId) } }).toArray();
+  const projectMap = new Map(projects.map((p) => [id(p._id), p]));
+
+  let savedCount = 0;
+  let deletedCount = 0;
+
+  for (const entry of input.entries) {
+    const hours = Math.round((Number(entry.hours) || 0) * 100) / 100;
+    const workDate = trim(entry.workDate);
+    if (!workDate) continue;
+
+    if (entry.id && hours <= 0) {
+      const entryKey = recordId(entry.id);
+      const existing = await timeEntriesCol.findOne({ _id: entryKey });
+      if (existing && (existing.status === "Draft" || existing.status === "Rejected")) {
+        await timeEntriesCol.deleteOne({ _id: entryKey });
+        deletedCount++;
+      }
+      continue;
+    }
+
+    if (hours <= 0) continue;
+    if (hours > 24) throw new TRPCError({ code: "BAD_REQUEST", message: `Hours cannot exceed 24 on ${workDate}.` });
+
+    const project = projectMap.get(entry.projectId);
+    if (!project) throw new TRPCError({ code: "BAD_REQUEST", message: `Project ${entry.projectId} not found.` });
+
+    const classification: BillingClassification = entry.billingClassification === "Non-billable" ? "Non-billable" : "Billable";
+    const currency = classification === "Billable" ? project.billingCurrency : null;
+    const rate = classification === "Billable" ? consultant.billingRate : null;
+    const desc = trim(entry.description || "Weekly timesheet entry");
+
+    if (entry.id) {
+      const entryKey = recordId(entry.id);
+      const existing = await timeEntriesCol.findOne({ _id: entryKey });
+      if (existing) {
+        if (existing.status === "Approved") {
+          continue;
+        }
+        await timeEntriesCol.updateOne(
+          { _id: entryKey, status: { $in: ["Draft", "Rejected"] } },
+          {
+            $set: {
+              hours,
+              description: desc,
+              billingClassification: classification,
+              billingRateSnapshot: existing.billingRateSnapshot ?? rate,
+              currency: existing.currency ?? currency,
+              updatedAt: now,
+            },
+          }
+        );
+        savedCount++;
+        continue;
+      }
+    }
+
+    const existingSameDay = await timeEntriesCol.findOne({
+      consultantId: consultantKey,
+      projectId: recordId(entry.projectId),
+      workDate,
+    });
+
+    if (existingSameDay) {
+      if (existingSameDay.status === "Draft" || existingSameDay.status === "Rejected") {
+        await timeEntriesCol.updateOne(
+          { _id: existingSameDay._id },
+          {
+            $set: {
+              hours,
+              description: desc,
+              billingClassification: classification,
+              updatedAt: now,
+            },
+          }
+        );
+        savedCount++;
+      }
+    } else {
+      await timeEntriesCol.insertOne({
+        _id: new ObjectId(),
+        organizationId: orgId,
+        consultantId: consultantKey,
+        clientId: recordId(entry.clientId),
+        projectId: recordId(entry.projectId),
+        workDate,
+        description: desc,
+        hours,
+        billingClassification: classification,
+        status: "Draft",
+        billingRateSnapshot: rate,
+        currency,
+        createdBy: actorId,
+        createdAt: now,
+        updatedAt: now,
+        submittedAt: null,
+        reviewedAt: null,
+        reviewedBy: null,
+        rejectionReason: null,
+      });
+      savedCount++;
+    }
+  }
+
+  let submittedCount = 0;
+  if (input.submitAll) {
+    if (!hasPermission(actor.role, "time.submit")) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "You do not have permission to submit timesheets." });
+    }
+
+    const draftEntries = await timeEntriesCol
+      .find({
+        consultantId: consultantKey,
+        workDate: { $gte: input.weekStartDate, $lte: input.weekEndDate },
+        status: "Draft",
+      })
+      .toArray();
+
+    if (draftEntries.length > 0) {
+      const draftIds = draftEntries.map((e) => e._id);
+      await timeEntriesCol.updateMany(
+        { _id: { $in: draftIds } },
+        {
+          $set: {
+            status: "Submitted",
+            submittedAt: now,
+            updatedAt: now,
+            rejectionReason: null,
+          },
+        }
+      );
+      submittedCount = draftEntries.length;
+
+      const historyRows: ApprovalHistoryDocument[] = draftIds.map((tid) => ({
+        _id: new ObjectId(),
+        timeEntryId: tid,
+        previousStatus: "Draft",
+        newStatus: "Submitted",
+        actedBy: actorId,
+        rejectionReason: null,
+        createdAt: now,
+      }));
+      await collection<ApprovalHistoryDocument>(db, "timeEntryApprovalHistory").insertMany(historyRows);
+
+      for (const draft of draftEntries) {
+        void notifyTimesheetTransition(db, draft, "Submitted", actor);
+      }
+    }
+  }
+
+  const result = await listTimeEntries(
+    {
+      consultantId: input.consultantId,
+      from: input.weekStartDate,
+      to: input.weekEndDate,
+      page: 1,
+      pageSize: 100,
+    },
+    actor
+  );
+
+  return {
+    savedCount,
+    deletedCount,
+    submittedCount,
+    items: result.items,
+  };
 }
 
 export async function timeEntryMetrics(
@@ -586,4 +870,245 @@ export async function signOutAttendance(actor: User) {
     { $set: { signOutAt: now, durationMinutes, updatedAt: now } },
   );
   return getAttendanceStatus(actor);
+}
+
+export interface ProjectBudgetSummary {
+  projectId: string;
+  name: string;
+  clientId: string;
+  billingCurrency: CurrencyCode;
+  budgetCapHours: number | null;
+  budgetCapAmount: number | null;
+  totalLoggedHours: number;
+  approvedBillableHours: number;
+  submittedHours: number;
+  totalBillableAmount: number;
+  hoursBurnPercent: number | null;
+  amountBurnPercent: number | null;
+  isOverHoursCap: boolean;
+  isOverAmountCap: boolean;
+  status: "NORMAL" | "WARNING" | "EXCEEDED";
+}
+
+export async function listProjectBudgetSummaries(actor: User): Promise<ProjectBudgetSummary[]> {
+  assertReferenceScope(actor);
+  const db = await requireMongoDb();
+  const projects = await collection<ProjectDocument>(db, "projects").find({ ...orgFilter(actor) }).toArray();
+  const timeEntriesCol = collection<TimeEntryDocument>(db, "timeEntries");
+
+  const pipeline = [
+    { $match: { ...orgFilter(actor) } },
+    {
+      $group: {
+        _id: "$projectId",
+        totalHours: { $sum: "$hours" },
+        approvedBillableHours: {
+          $sum: {
+            $cond: [
+              { $and: [{ $eq: ["$status", "Approved"] }, { $eq: ["$billingClassification", "Billable"] }] },
+              "$hours",
+              0,
+            ],
+          },
+        },
+        submittedHours: {
+          $sum: {
+            $cond: [{ $eq: ["$status", "Submitted"] }, "$hours", 0],
+          },
+        },
+        totalBillableAmount: {
+          $sum: {
+            $cond: [
+              { $and: [{ $eq: ["$billingClassification", "Billable"] }, { $in: ["$status", ["Submitted", "Approved"]] }] },
+              { $multiply: ["$hours", { $ifNull: ["$billingRateSnapshot", 0] }] },
+              0,
+            ],
+          },
+        },
+      },
+    },
+  ];
+
+  const usageByProject = new Map<string, { totalHours: number; approvedBillableHours: number; submittedHours: number; totalBillableAmount: number }>();
+  const aggResult = await timeEntriesCol.aggregate(pipeline).toArray();
+  for (const item of aggResult) {
+    if (item._id) {
+      usageByProject.set(id(item._id), {
+        totalHours: Math.round(Number(item.totalHours) * 100) / 100,
+        approvedBillableHours: Math.round(Number(item.approvedBillableHours) * 100) / 100,
+        submittedHours: Math.round(Number(item.submittedHours) * 100) / 100,
+        totalBillableAmount: Math.round(Number(item.totalBillableAmount) * 100) / 100,
+      });
+    }
+  }
+
+  return projects.map((p) => {
+    const pId = id(p._id);
+    const usage = usageByProject.get(pId) || { totalHours: 0, approvedBillableHours: 0, submittedHours: 0, totalBillableAmount: 0 };
+    const capHours = p.budgetCapHours ?? null;
+    const capAmount = p.budgetCapAmount ?? null;
+
+    const hoursBurnPercent = capHours ? Math.round((usage.approvedBillableHours / capHours) * 100) : null;
+    const amountBurnPercent = capAmount ? Math.round((usage.totalBillableAmount / capAmount) * 100) : null;
+
+    const isOverHoursCap = capHours != null && usage.approvedBillableHours > capHours;
+    const isOverAmountCap = capAmount != null && usage.totalBillableAmount > capAmount;
+
+    let status: "NORMAL" | "WARNING" | "EXCEEDED" = "NORMAL";
+    if (isOverHoursCap || isOverAmountCap) {
+      status = "EXCEEDED";
+    } else if ((hoursBurnPercent != null && hoursBurnPercent >= 80) || (amountBurnPercent != null && amountBurnPercent >= 80)) {
+      status = "WARNING";
+    }
+
+    return {
+      projectId: pId,
+      name: p.name,
+      clientId: id(p.clientId),
+      billingCurrency: p.billingCurrency,
+      budgetCapHours: capHours,
+      budgetCapAmount: capAmount,
+      totalLoggedHours: usage.totalHours,
+      approvedBillableHours: usage.approvedBillableHours,
+      submittedHours: usage.submittedHours,
+      totalBillableAmount: usage.totalBillableAmount,
+      hoursBurnPercent,
+      amountBurnPercent,
+      isOverHoursCap,
+      isOverAmountCap,
+      status,
+    };
+  });
+}
+
+export interface OperationalAlert {
+  id: string;
+  category: "BUDGET" | "APPROVAL" | "RETAINER" | "CAPACITY";
+  title: string;
+  message: string;
+  severity: "info" | "warning" | "critical";
+  targetRoute?: string;
+  metadata?: Record<string, any>;
+  createdAt: string;
+}
+
+export async function getOperationalAlerts(actor: User): Promise<OperationalAlert[]> {
+  const db = await requireMongoDb();
+  const alerts: OperationalAlert[] = [];
+  const now = new Date();
+  const nowIso = now.toISOString();
+
+  // 1. Project Budget Alerts
+  if (actor.role !== "consultant") {
+    try {
+      const budgetSummaries = await listProjectBudgetSummaries(actor);
+      for (const summary of budgetSummaries) {
+        if (summary.status === "EXCEEDED") {
+          const detail = summary.isOverHoursCap
+            ? `${summary.approvedBillableHours}h / ${summary.budgetCapHours}h cap`
+            : `${summary.billingCurrency} ${summary.totalBillableAmount} / ${summary.budgetCapAmount} cap`;
+          alerts.push({
+            id: `budget-exceeded-${summary.projectId}`,
+            category: "BUDGET",
+            title: `Budget Exceeded: ${summary.name}`,
+            message: `Project "${summary.name}" has exceeded its contracted limit (${detail}).`,
+            severity: "critical",
+            targetRoute: "/clients-projects",
+            metadata: { projectId: summary.projectId },
+            createdAt: nowIso,
+          });
+        } else if (summary.status === "WARNING") {
+          const maxPct = Math.max(summary.hoursBurnPercent || 0, summary.amountBurnPercent || 0);
+          alerts.push({
+            id: `budget-warning-${summary.projectId}`,
+            category: "BUDGET",
+            title: `Budget Warning: ${summary.name}`,
+            message: `Project "${summary.name}" has reached ${maxPct}% of its allocated budget cap.`,
+            severity: "warning",
+            targetRoute: "/clients-projects",
+            metadata: { projectId: summary.projectId },
+            createdAt: nowIso,
+          });
+        }
+      }
+    } catch {
+      // Continue aggregating other alerts
+    }
+  }
+
+  // 2. Pending Timesheet Approval Backlog (> 48 hours)
+  if (hasPermission(actor.role, "time.approve")) {
+    try {
+      const timeEntriesCol = collection<TimeEntryDocument>(db, "timeEntries");
+      const twoDaysAgo = new Date(now.getTime() - 48 * 3600 * 1000);
+      const staleEntries = await timeEntriesCol
+        .find({
+          ...orgFilter(actor),
+          status: "Submitted",
+          submittedAt: { $lte: twoDaysAgo },
+        })
+        .toArray();
+
+      if (staleEntries.length > 0) {
+        alerts.push({
+          id: "approval-backlog",
+          category: "APPROVAL",
+          title: "Approval Backlog Pending (>48h)",
+          message: `${staleEntries.length} submitted timesheet entries have been awaiting manager review for more than 48 hours.`,
+          severity: "warning",
+          targetRoute: "/approvals",
+          metadata: { count: staleEntries.length },
+          createdAt: nowIso,
+        });
+      }
+    } catch {
+      // Continue
+    }
+  }
+
+  // 3. Consultant Capacity Overrun Alerts
+  if (hasPermission(actor.role, "consultants.manage")) {
+    try {
+      const consultants = await collection<ConsultantDocument>(db, "consultants")
+        .find({ ...orgFilter(actor), employmentStatus: "Active" })
+        .toArray();
+      const oneWeekAgoStr = new Date(now.getTime() - 7 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+      const todayStr = now.toISOString().slice(0, 10);
+
+      const recentTimeEntries = await collection<TimeEntryDocument>(db, "timeEntries")
+        .find({
+          ...orgFilter(actor),
+          workDate: { $gte: oneWeekAgoStr, $lte: todayStr },
+        })
+        .toArray();
+
+      const hoursByConsultant = new Map<string, number>();
+      for (const entry of recentTimeEntries) {
+        const cKey = id(entry.consultantId);
+        hoursByConsultant.set(cKey, (hoursByConsultant.get(cKey) || 0) + Number(entry.hours));
+      }
+
+      for (const consultant of consultants) {
+        const cId = id(consultant._id);
+        const logged = hoursByConsultant.get(cId) || 0;
+        const cap = consultant.weeklyCapacityHours || 40;
+        if (logged > cap * 1.25) {
+          alerts.push({
+            id: `capacity-overrun-${cId}`,
+            category: "CAPACITY",
+            title: `Capacity Overrun: ${consultant.firstName} ${consultant.lastName}`,
+            message: `${consultant.firstName} ${consultant.lastName} logged ${logged.toFixed(1)}h over the past 7 days against a ${cap}h capacity target (${Math.round((logged / cap) * 100)}%).`,
+            severity: "info",
+            targetRoute: "/consultants",
+            metadata: { consultantId: cId },
+            createdAt: nowIso,
+          });
+        }
+      }
+    } catch {
+      // Continue
+    }
+  }
+
+  return alerts;
 }

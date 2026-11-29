@@ -374,6 +374,33 @@ export async function getOrganizationById(id: string): Promise<Organization | un
   }
 }
 
+export async function updateOrganization(params: {
+  organizationId: string;
+  name: string;
+  description?: string | null;
+}): Promise<Organization> {
+  const db = await getMongoDb();
+  if (!db) throw new Error("MongoDB is not available");
+
+  const orgKey = objectId(params.organizationId);
+  const now = new Date();
+
+  await collection<MongoOrganization>(db, "organizations").updateOne(
+    { _id: orgKey },
+    {
+      $set: {
+        name: params.name.trim(),
+        description: params.description?.trim() || null,
+        updatedAt: now,
+      },
+    }
+  );
+
+  const updated = await collection<MongoOrganization>(db, "organizations").findOne({ _id: orgKey });
+  if (!updated) throw new Error("Organization not found.");
+  return toOrganization(updated);
+}
+
 export async function getOrganizationBySlug(slug: string): Promise<Organization | undefined> {
   const db = await getMongoDb();
   if (!db) return undefined;

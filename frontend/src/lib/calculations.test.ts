@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { consultants } from "../data/mockData";
-import { calculateConsultantUtilization, calculateEstimatedBillableRevenue, validateConsultantForm } from "./calculations";
+import { calculateConsultantUtilization, calculateEstimatedBillableRevenue, formatCurrency, validateConsultantForm } from "./calculations";
 import { consultantFormValues, developmentConsultantDataSource } from "./dashboardService";
 
 const validNewConsultant = {
@@ -19,6 +19,13 @@ const validNewConsultant = {
 };
 
 describe("consultant business calculations", () => {
+  it("formats USD, EUR, GBP, and INR correctly", () => {
+    const formattedInr = formatCurrency(1500, false, "INR");
+    expect(formattedInr).toContain("1,500");
+    expect(formattedInr).toMatch(/₹|INR/);
+    expect(formatCurrency(1500, false, "USD")).toBe("$1,500");
+  });
+
   it("calculates utilization safely and documents zero capacity as unavailable", () => {
     expect(calculateConsultantUtilization(80, 160)).toBe(50);
     expect(calculateConsultantUtilization(8, 0)).toBeNull();

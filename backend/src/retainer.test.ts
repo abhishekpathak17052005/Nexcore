@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { ObjectId } from "mongodb";
 import { appRouter } from "./routers";
