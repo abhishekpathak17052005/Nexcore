@@ -19,7 +19,7 @@ interface HomeProps {
   onRetry: () => void;
 }
 
-const currencyOrder = ["USD", "EUR", "GBP"] as const;
+const currencyOrder = ["USD", "EUR", "GBP", "INR"] as const;
 
 export default function Home({ period, onPeriodChange, consultants, backendStatus, onRetry }: HomeProps) {
   const { can, user } = useAuth();
@@ -61,7 +61,7 @@ export default function Home({ period, onPeriodChange, consultants, backendStatu
       }),
     ),
   );
-  const retainerAlertsQuery = trpc.retainers.alerts.useQuery(undefined, {
+  const operationalAlertsQuery = trpc.alerts.operational.useQuery(undefined, {
     enabled: canViewRetainers,
     retry: false,
   });
@@ -106,7 +106,7 @@ export default function Home({ period, onPeriodChange, consultants, backendStatu
         draftEntriesQuery.refetch(),
         ...additionalDraftQueries.map((query) => query.refetch()),
         ...consultantMetricQueries.map((query) => query.refetch()),
-        ...(canViewRetainers ? [retainerAlertsQuery.refetch()] : []),
+        ...(canViewRetainers ? [operationalAlertsQuery.refetch()] : []),
       ]);
     } finally {
       setRefreshing(false);
@@ -121,7 +121,7 @@ export default function Home({ period, onPeriodChange, consultants, backendStatu
   }
 
   return (
-    <AppShell period={period} onPeriodChange={onPeriodChange} alertCount={canViewRetainers ? retainerAlertsQuery.data?.length ?? 0 : 0}>
+    <AppShell period={period} onPeriodChange={onPeriodChange} alertCount={canViewRetainers ? operationalAlertsQuery.data?.length ?? 0 : 0}>
       <div className="dashboard-page overview-dashboard">
         <PageHeader
           eyebrow="Operations overview"
@@ -166,7 +166,6 @@ export default function Home({ period, onPeriodChange, consultants, backendStatu
                 <div className="kpi-footnote">Excluded from billable utilization</div>
               </KpiCard>
             </section>
-
             <section className="overview-analytics-grid" aria-label="Dashboard analytics">
               <article className="panel chart-panel overview-chart-panel">
                 <PanelHeader eyebrow="Approved time" title="Billable vs non-billable hours" detail="Hours approved in the selected period" />
@@ -217,10 +216,10 @@ export default function Home({ period, onPeriodChange, consultants, backendStatu
                 <OperationSummary count={draftCount} unit="draft entries" empty="No draft time entries are waiting to be submitted." />
               </article>
               {canViewRetainers && <article className="panel overview-operation-panel">
-                <PanelHeader eyebrow="Retainer watch" title="Retainer alerts" action={<Link href="/retainers" className="text-link">View retainers</Link>} />
-                {retainerAlertsQuery.isLoading ? <InlineLoading /> : retainerAlertsQuery.error ? <InlineError message="Retainer alerts could not be loaded." /> : (retainerAlertsQuery.data?.length ?? 0) === 0 ? <OperationSummary count={0} unit="active alerts" empty="No retainer alerts." /> : (
+                <PanelHeader eyebrow="Operational watch" title="Active alerts" action={<Link href="/alerts" className="text-link">View all alerts</Link>} />
+                {operationalAlertsQuery.isLoading ? <InlineLoading /> : operationalAlertsQuery.error ? <InlineError message="Operational alerts could not be loaded." /> : (operationalAlertsQuery.data?.length ?? 0) === 0 ? <OperationSummary count={0} unit="active alerts" empty="No operational alerts." /> : (
                   <ul className="overview-alert-list">
-                    {retainerAlertsQuery.data?.slice(0, 4).map((alert) => <li key={`${alert.retainerId}-${alert.type}`}><span className={`overview-alert-mark ${alert.severity}`} /><span><strong>{alert.retainerName}</strong><small>{alert.message}</small></span></li>)}
+                    {operationalAlertsQuery.data?.slice(0, 4).map((alert) => <li key={alert.id}><span className={`overview-alert-mark ${alert.severity}`} /><span><strong>{alert.title}</strong><small>{alert.message}</small></span></li>)}
                   </ul>
                 )}
               </article>}
@@ -328,7 +327,6 @@ function RevenueKpi({ amounts }: { amounts: Partial<Record<string, number>> }) {
     </KpiCard>
   );
 }
-
 function OperationSummary({ count, unit, empty }: { count: number; unit: string; empty: string }) {
   return <div className="overview-operation-summary"><strong>{formatNumber(count)}</strong><span>{unit}</span>{count === 0 && <small>{empty}</small>}</div>;
 }

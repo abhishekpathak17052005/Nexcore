@@ -16,8 +16,8 @@ interface ClientsProjectsProps {
   backendStatus: BackendStatus;
   onCreateClient: (data: { clientCode: string; name: string; status: "Active" | "Inactive"; defaultCurrency: CurrencyCode }) => Promise<void>;
   onUpdateClient: (id: string, data: { clientCode: string; name: string; status: "Active" | "Inactive"; defaultCurrency: CurrencyCode }) => Promise<void>;
-  onCreateProject: (data: { clientId: string; name: string; status: "Active" | "On hold" | "Closed"; billingCurrency: CurrencyCode; startDate?: string | null; endDate?: string | null }) => Promise<void>;
-  onUpdateProject: (id: string, data: { clientId: string; name: string; status: "Active" | "On hold" | "Closed"; billingCurrency: CurrencyCode; startDate?: string | null; endDate?: string | null }) => Promise<void>;
+  onCreateProject: (data: { clientId: string; name: string; status: "Active" | "On hold" | "Closed"; billingCurrency: CurrencyCode; startDate?: string | null; endDate?: string | null; budgetCapHours?: number | null; budgetCapAmount?: number | null }) => Promise<void>;
+  onUpdateProject: (id: string, data: { clientId: string; name: string; status: "Active" | "On hold" | "Closed"; billingCurrency: CurrencyCode; startDate?: string | null; endDate?: string | null; budgetCapHours?: number | null; budgetCapAmount?: number | null }) => Promise<void>;
   onRetry: () => void;
 }
 
@@ -48,6 +48,8 @@ export default function ClientsProjects({
     { id: selectedDetail?.kind === "project" ? selectedDetail.id : "" },
     { enabled: selectedDetail?.kind === "project", retry: false },
   );
+  const budgetSummariesQuery = trpc.projects.budgetSummaries.useQuery(undefined, { refetchInterval: 30000 });
+  const budgetMap = useMemo(() => new Map((budgetSummariesQuery.data ?? []).map(b => [b.projectId, b])), [budgetSummariesQuery.data]);
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -71,13 +73,24 @@ export default function ClientsProjects({
   // Project Modal State
   const [projectModalOpen, setProjectModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
-  const [projectForm, setProjectForm] = useState<{ clientId: string; name: string; status: "Active" | "On hold" | "Closed"; billingCurrency: CurrencyCode; startDate: string; endDate: string }>({
+  const [projectForm, setProjectForm] = useState<{
+    clientId: string;
+    name: string;
+    status: "Active" | "On hold" | "Closed";
+    billingCurrency: CurrencyCode;
+    startDate: string;
+    endDate: string;
+    budgetCapHours: string;
+    budgetCapAmount: string;
+  }>({
     clientId: "",
     name: "",
     status: "Active",
     billingCurrency: "USD",
     startDate: "",
     endDate: "",
+    budgetCapHours: "",
+    budgetCapAmount: "",
   });
   const [projectFormError, setProjectFormError] = useState<string | null>(null);
   const [savingProject, setSavingProject] = useState(false);
@@ -163,6 +176,8 @@ export default function ClientsProjects({
         billingCurrency: project.billingCurrency,
         startDate: project.startDate ?? "",
         endDate: project.endDate ?? "",
+        budgetCapHours: project.budgetCapHours != null ? String(project.budgetCapHours) : "",
+        budgetCapAmount: project.budgetCapAmount != null ? String(project.budgetCapAmount) : "",
       });
     } else {
       setEditingProject(null);
@@ -173,6 +188,8 @@ export default function ClientsProjects({
         billingCurrency: clients[0]?.defaultCurrency ?? "USD",
         startDate: new Date().toISOString().slice(0, 10),
         endDate: "",
+        budgetCapHours: "",
+        budgetCapAmount: "",
       });
     }
     setProjectFormError(null);
@@ -199,6 +216,8 @@ export default function ClientsProjects({
         billingCurrency: projectForm.billingCurrency,
         startDate: projectForm.startDate || null,
         endDate: projectForm.endDate || null,
+        budgetCapHours: projectForm.budgetCapHours.trim() ? Number(projectForm.budgetCapHours) : null,
+        budgetCapAmount: projectForm.budgetCapAmount.trim() ? Number(projectForm.budgetCapAmount) : null,
       };
       if (editingProject) {
         await onUpdateProject(editingProject.id, payload);
@@ -209,6 +228,7 @@ export default function ClientsProjects({
         setStatusFilter("All");
         setSelectedClientId("All");
       }
+      void budgetSummariesQuery.refetch();
       setProjectModalOpen(false);
     } catch (err: unknown) {
       setProjectFormError(err instanceof Error ? err.message : "Failed to save project.");
@@ -394,6 +414,7 @@ export default function ClientsProjects({
                       <th>Client</th>
                       <th>Billing Currency</th>
                       <th>Schedule</th>
+                      <th>Budget Governance</th>
                       <th>Status</th>
                       <th style={{ textAlign: "right" }}>Actions</th>
                     </tr>
@@ -401,6 +422,11 @@ export default function ClientsProjects({
                   <tbody>
                     {filteredProjects.map((project) => {
                       const client = clients.find((c) => c.id === project.clientId);
+                      const budget = budgetMap.get(project.id);
+                      const hasCap = (project.budgetCapHours != null && project.budgetCapHours > 0) || (project.budgetCapAmount != null && project.budgetCapAmount > 0);
+                      const burnPercent = budget?.hoursBurnPercent ?? budget?.amountBurnPercent ?? 0;
+                      const burnStatus = budget?.status ?? "NORMAL";
+                      const barColor = burnStatus === "EXCEEDED" ? "#EF4444" : burnStatus === "WARNING" ? "#F59E0B" : "#10B981";
                       return (
                         <tr key={project.id}>
                           <td><button type="button" className="button button-quiet" onClick={() => setSelectedDetail({ kind: "project", id: project.id })} aria-label={`View ${project.name} details`}><strong>{project.name}</strong></button></td>
@@ -415,6 +441,25 @@ export default function ClientsProjects({
                               <span><Calendar size={12} style={{ display: "inline", marginRight: 4 }} />{project.startDate} {project.endDate ? `to ${project.endDate}` : "→ Ongoing"}</span>
                             ) : (
                               "Unscheduled"
+                            )}
+                          </td>
+                          <td>
+                            {hasCap ? (
+                              <div style={{ minWidth: 140 }}>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 11, fontWeight: 600, marginBottom: 4 }}>
+                                  <span style={{ color: barColor }}>
+                                    {burnPercent}% {burnStatus === "EXCEEDED" ? "Exceeded" : burnStatus === "WARNING" ? "Alert" : "Burnt"}
+                                  </span>
+                                  <span style={{ color: "#64748B" }}>
+                                    {project.budgetCapHours ? `${budget?.approvedBillableHours ?? 0}/${project.budgetCapHours}h` : `${project.billingCurrency} ${project.budgetCapAmount}`}
+                                  </span>
+                                </div>
+                                <div style={{ height: 6, width: "100%", background: "#E2E8F0", borderRadius: 999, overflow: "hidden" }}>
+                                  <div style={{ height: "100%", width: `${Math.min(100, Math.max(0, burnPercent))}%`, background: barColor, borderRadius: 999 }} />
+                                </div>
+                              </div>
+                            ) : (
+                              <span style={{ color: "#94A3B8", fontSize: "12px" }}>No cap set</span>
                             )}
                           </td>
                           <td>
@@ -473,15 +518,35 @@ export default function ClientsProjects({
                     ) : <span>No related projects</span>}
                   </div>
                 </div>
-              ) : selectedDetail.kind === "project" && projectDetailQuery.data ? (
-                <div className="detail-list">
-                  <DetailItem label="Client" value={clients.find((client) => client.id === projectDetailQuery.data?.clientId)?.name ?? "Client unavailable"} />
-                  <DetailItem label="Status" value={<StatusBadge tone={projectDetailQuery.data.status === "Active" ? "success" : projectDetailQuery.data.status === "On hold" ? "warning" : "neutral"}>{projectDetailQuery.data.status}</StatusBadge>} />
-                  <DetailItem label="Billing currency" value={projectDetailQuery.data.billingCurrency} />
-                  <DetailItem label="Start date" value={projectDetailQuery.data.startDate || "Not scheduled"} />
-                  <DetailItem label="End date" value={projectDetailQuery.data.endDate || "Ongoing / not set"} />
-                </div>
-              ) : <EmptyState title="Record unavailable" description="This record could not be loaded." />}
+              ) : selectedDetail.kind === "project" && projectDetailQuery.data ? (() => {
+                const pBudget = budgetMap.get(projectDetailQuery.data.id);
+                const hasCap = (projectDetailQuery.data.budgetCapHours != null && projectDetailQuery.data.budgetCapHours > 0) || (projectDetailQuery.data.budgetCapAmount != null && projectDetailQuery.data.budgetCapAmount > 0);
+                return (
+                  <div className="detail-list">
+                    <DetailItem label="Client" value={clients.find((client) => client.id === projectDetailQuery.data?.clientId)?.name ?? "Client unavailable"} />
+                    <DetailItem label="Status" value={<StatusBadge tone={projectDetailQuery.data.status === "Active" ? "success" : projectDetailQuery.data.status === "On hold" ? "warning" : "neutral"}>{projectDetailQuery.data.status}</StatusBadge>} />
+                    <DetailItem label="Billing currency" value={projectDetailQuery.data.billingCurrency} />
+                    <DetailItem label="Start date" value={projectDetailQuery.data.startDate || "Not scheduled"} />
+                    <DetailItem label="End date" value={projectDetailQuery.data.endDate || "Ongoing / not set"} />
+                    <DetailItem label="Budget Cap (Hours)" value={projectDetailQuery.data.budgetCapHours ? `${projectDetailQuery.data.budgetCapHours} hrs` : "No limit"} />
+                    <DetailItem label="Budget Cap (Amount)" value={projectDetailQuery.data.budgetCapAmount ? `${projectDetailQuery.data.billingCurrency} ${projectDetailQuery.data.budgetCapAmount.toLocaleString()}` : "No limit"} />
+                    {hasCap && pBudget ? (
+                      <>
+                        <DetailItem label="Approved Billable Hours" value={`${pBudget.approvedBillableHours} hrs (${pBudget.totalLoggedHours} hrs logged)`} />
+                        <DetailItem label="Billable Fees Incurred" value={`${projectDetailQuery.data.billingCurrency} ${pBudget.totalBillableAmount.toLocaleString()}`} />
+                        <DetailItem
+                          label="Budget Burn Status"
+                          value={
+                            <StatusBadge tone={pBudget.status === "EXCEEDED" ? "danger" : pBudget.status === "WARNING" ? "warning" : "success"}>
+                              {pBudget.status === "EXCEEDED" ? "Cap Exceeded" : pBudget.status === "WARNING" ? "Approaching Cap (≥80%)" : "On Track (<80%)"}
+                            </StatusBadge>
+                          }
+                        />
+                      </>
+                    ) : null}
+                  </div>
+                );
+              })() : <EmptyState title="Record unavailable" description="This record could not be loaded." />}
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 24 }}>
                 {selectedDetail.kind === "client" && canManageClients && clientDetailQuery.data && <button type="button" className="button button-primary" onClick={() => { openClientModal(clientDetailQuery.data); setSelectedDetail(null); }}>Edit client</button>}
                 {selectedDetail.kind === "project" && canManageProjects && projectDetailQuery.data && <button type="button" className="button button-primary" onClick={() => { openProjectModal(projectDetailQuery.data); setSelectedDetail(null); }}>Edit project</button>}
@@ -555,6 +620,7 @@ export default function ClientsProjects({
                       <option value="USD">USD ($)</option>
                       <option value="EUR">EUR (€)</option>
                       <option value="GBP">GBP (£)</option>
+                      <option value="INR">INR (₹)</option>
                     </select>
                   </div>
                 </div>
@@ -647,10 +713,11 @@ export default function ClientsProjects({
                       <option value="USD">USD ($)</option>
                       <option value="EUR">EUR (€)</option>
                       <option value="GBP">GBP (£)</option>
+                      <option value="INR">INR (₹)</option>
                     </select>
                   </div>
                 </div>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "20px" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "14px" }}>
                   <div>
                     <label style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "6px" }}>Start Date</label>
                     <input
@@ -668,6 +735,37 @@ export default function ClientsProjects({
                       value={projectForm.endDate}
                       onChange={(e) => setProjectForm({ ...projectForm, endDate: e.target.value })}
                     />
+                  </div>
+                </div>
+
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "20px" }}>
+                  <div>
+                    <label style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "6px" }}>Budget Cap (Hours)</label>
+                    <input
+                      type="number"
+                      step="1"
+                      min="0"
+                      placeholder="e.g. 150"
+                      className="input-control"
+                      style={{ width: "100%", padding: "8px 12px", border: "1px solid #CBD5E0", borderRadius: 4 }}
+                      value={projectForm.budgetCapHours}
+                      onChange={(e) => setProjectForm({ ...projectForm, budgetCapHours: e.target.value })}
+                    />
+                    <span style={{ fontSize: "11px", color: "#64748B" }}>Optional contracted hours ceiling</span>
+                  </div>
+                  <div>
+                    <label style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "6px" }}>Budget Cap ({projectForm.billingCurrency})</label>
+                    <input
+                      type="number"
+                      step="100"
+                      min="0"
+                      placeholder="e.g. 25000"
+                      className="input-control"
+                      style={{ width: "100%", padding: "8px 12px", border: "1px solid #CBD5E0", borderRadius: 4 }}
+                      value={projectForm.budgetCapAmount}
+                      onChange={(e) => setProjectForm({ ...projectForm, budgetCapAmount: e.target.value })}
+                    />
+                    <span style={{ fontSize: "11px", color: "#64748B" }}>Optional total monetary ceiling</span>
                   </div>
                 </div>
 
