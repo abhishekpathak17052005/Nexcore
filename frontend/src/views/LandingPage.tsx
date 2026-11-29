@@ -23,7 +23,6 @@ import {
   Compass,
   Search,
   Hash,
-  LogOut,
   Mail,
   Phone,
   ArrowUp,
@@ -34,189 +33,24 @@ import {
   Award,
   Send,
   Check,
-  ChevronRight,
-  Coins,
-  ExternalLink,
 } from "lucide-react";
 
 interface LandingPageProps {
   onSignInSuccess?: () => void;
 }
 
-const ENTERPRISE_CAPABILITIES = [
-  {
-    id: "workspace-portal",
-    category: "services" as const,
-    title: "Enterprise Workspace Portal",
-    eyebrow: "Multi-Tenant Architecture",
-    tagline: "Organization-scoped isolation, membership verification, and administrative audit governance.",
-    imageUrl: "https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1200&q=80",
-    imageAlt: "Enterprise corporate headquarters showcasing multi-tenant architecture",
-    link: "/services/workspace-portal",
-    badge: "SOC-2 Ready",
-    stats: [
-      { label: "Tenant Isolation", value: "100%" },
-      { label: "Audit Concurrency", value: "Optimistic" },
-      { label: "Discovery Mode", value: "Zero-Leak" },
-    ],
-    features: [
-      "Strict data boundary enforcement across all organizations and client accounts",
-      "Organization discovery search with zero leakage of private credentials",
-      "Self-service join requests with granular administrative approval workflows",
-    ],
-  },
-  {
-    id: "consultant-directory",
-    category: "services" as const,
-    title: "Consultant Directory & Capacity",
-    eyebrow: "People & Resource Management",
-    tagline: "Centralized talent registry, contracted capacity targets, and real-time practitioner presence.",
-    imageUrl: "https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=1200&q=80",
-    imageAlt: "Consulting teams collaborating in conference room",
-    link: "/services/consultant-directory",
-    badge: "Real-Time Tracking",
-    stats: [
-      { label: "Capacity Target", value: "40h/wk" },
-      { label: "Online Presence", value: "Live Pulse" },
-      { label: "Role Scoping", value: "RBAC Enforced" },
-    ],
-    features: [
-      "Real-time online presence monitoring and active attendance indicators",
-      "Departmental capacity planning with contractual baseline hour constraints",
-      "Fine-grained role-based permissions preventing unauthorized rate visibility",
-    ],
-  },
-  {
-    id: "multi-currency-billing",
-    category: "services" as const,
-    title: "Multi-Currency Financial Billing",
-    eyebrow: "Global Financial Operations",
-    tagline: "Immutable rate snapshots in USD, EUR, GBP, and INR with automated invoice generation.",
-    imageUrl: "https://images.unsplash.com/photo-1559526324-4b87b5e36e44?auto=format&fit=crop&w=1200&q=80",
-    imageAlt: "Global financial charts and exchange indicators",
-    link: "/services/multi-currency-billing",
-    badge: "Multi-Currency Engine",
-    stats: [
-      { label: "Supported FX", value: "USD, EUR, GBP, INR" },
-      { label: "Rate Drift", value: "0.00%" },
-      { label: "Ledger Integrity", value: "Immutable" },
-    ],
-    features: [
-      "Snapshotted billing and cost rates ensuring zero historical rate drift",
-      "Automated one-click invoice generation from approved timesheet batches",
-      "Full Rupee (₹), Dollar ($), Euro (€), and Pound (£) formatting with ISO standard precision",
-    ],
-  },
-  {
-    id: "time-tracking",
-    category: "services" as const,
-    title: "Time Tracking & Strict Audit",
-    eyebrow: "Workflow & Compliance",
-    tagline: "High-precision timesheet logging with cryptographic audit logs and anti-tamper approval controls.",
-    imageUrl: "https://images.unsplash.com/photo-1551836022-d5d88e9218df?auto=format&fit=crop&w=1200&q=80",
-    imageAlt: "Auditing and approving project timesheet submissions",
-    link: "/services/time-tracking",
-    badge: "Anti-Tamper Audit",
-    stats: [
-      { label: "Self-Approval", value: "Strictly Blocked" },
-      { label: "Duplicate Defense", value: "Automatic" },
-      { label: "Workflow States", value: "4 Protected" },
-    ],
-    features: [
-      "Strict defense preventing consultants from approving their own submitted time entries",
-      "Atomic version counters with optimistic locking to prevent double-billing race conditions",
-      "Mandatory supervisor rejection justification trail for complete compliance accountability",
-    ],
-  },
-  {
-    id: "utilization-analytics",
-    category: "services" as const,
-    title: "Practice Utilization Analytics",
-    eyebrow: "Performance & Insights",
-    tagline: "Comprehensive billable utilization matrices, heatmaps, and executive revenue dashboards.",
-    imageUrl: "https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1200&q=80",
-    imageAlt: "Utilization analytics data dashboard with heatmaps",
-    link: "/services/utilization-analytics",
-    badge: "Executive BI",
-    stats: [
-      { label: "Target Metric", value: "85% Baseline" },
-      { label: "Heatmap View", value: "12-Week Rolling" },
-      { label: "Revenue Accuracy", value: "Real-Time" },
-    ],
-    features: [
-      "Dynamic practice utilization calculations based on verified working-day calendars",
-      "Comprehensive consultant heatmaps identifying over-allocation and under-utilized capacity",
-      "Instant executive exports and CSV generation for stakeholder reporting and board audits",
-    ],
-  },
-  {
-    id: "documentation",
-    category: "resources" as const,
-    title: "Documentation & Architecture",
-    eyebrow: "Technical Specifications",
-    tagline: "Comprehensive end-to-end platform guides, architectural schematics, and developer API references.",
-    imageUrl: "https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=1200&q=80",
-    imageAlt: "Clean engineering workspace with modern architecture documentation",
-    link: "/resources/documentation",
-    badge: "Engineering Reference",
-    stats: [
-      { label: "API Endpoints", value: "100% Typed" },
-      { label: "Schema Specs", value: "Zod + tRPC" },
-      { label: "Uptime SLA", value: "99.99%" },
-    ],
-    features: [
-      "Complete typed schema contracts covering all entities with end-to-end validation",
-      "Step-by-step administrator deployment, onboarding, and environment configuration guides",
-      "Detailed architectural diagrams covering multi-tenant partitioning and security boundaries",
-    ],
-  },
-  {
-    id: "success-stories",
-    category: "resources" as const,
-    title: "Enterprise Success Stories",
-    eyebrow: "Verified Client Impact",
-    tagline: "How Tier-1 consulting firms achieved zero invoice leakage and reduced approval latency by 74%.",
-    imageUrl: "https://images.unsplash.com/photo-1557804506-669a67965ba0?auto=format&fit=crop&w=1200&q=80",
-    imageAlt: "Client executive team celebrating operational milestone",
-    link: "/resources/success-stories",
-    badge: "Case Studies",
-    stats: [
-      { label: "Approval Speed", value: "+74% Faster" },
-      { label: "Billing Accuracy", value: "100.0%" },
-      { label: "Practice Lift", value: "+18% Revenue" },
-    ],
-    features: [
-      "Real-world operational transformations across boutique agencies and global consultancies",
-      "Quantitative metrics tracking time-to-invoice reduction from 14 days down to 4 hours",
-      "Direct testimonials from Managing Partners, practice leads, and finance directors",
-    ],
-  },
-  {
-    id: "security-privacy",
-    category: "resources" as const,
-    title: "Security, ISO 27001 & GDPR Policy",
-    eyebrow: "Enterprise Trust & Governance",
-    tagline: "Defense-in-depth infrastructure, automated cryptographic hashing, and certified compliance guarantees.",
-    imageUrl: "https://images.unsplash.com/photo-1563986768609-322da13575f3?auto=format&fit=crop&w=1200&q=80",
-    imageAlt: "Secure enterprise server room and cyber infrastructure",
-    link: "/resources/security-privacy",
-    badge: "ISO 27001 & GDPR",
-    stats: [
-      { label: "Encryption", value: "AES-256 / TLS 1.3" },
-      { label: "Compliance", value: "ISO 27001 & GDPR" },
-      { label: "Penetration Tests", value: "Continuous" },
-    ],
-    features: [
-      "Certified ISO 27001 information security controls and full GDPR data subject rights support",
-      "Argon2id password hashing and cryptographically secure session rotation cookies",
-      "Automated tenant data boundary isolation with continuous penetration testing audits",
-    ],
-  },
-];
-
 export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
   const [, setLocation] = useLocation();
-  const { user, refresh, logout } = useAuth();
+  const { user, refresh } = useAuth();
+  const [previewBillableHours, setPreviewBillableHours] = useState(480.0);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setPreviewBillableHours((hours) => Number((hours >= 510 ? 480 : hours + 0.1).toFixed(1)));
+    }, 1500);
+
+    return () => window.clearInterval(timer);
+  }, []);
 
   // Dialog / Modal state
   const [authMode, setAuthMode] = useState<"none" | "login" | "forgotPassword" | "verifyResetCode" | "resetPassword" | "setup" | "registerOrg" | "employeeSignup">("none");
@@ -264,7 +98,6 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
   const [newsletterEmail, setNewsletterEmail] = useState("");
   const [subscribed, setSubscribed] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
-  const [activeCapability, setActiveCapability] = useState("workspace-portal");
 
   useEffect(() => {
     // Ensure feature cards and stat cards on landing page are fully visible
@@ -593,31 +426,12 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
             <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: "12px", padding: "14px 16px" }}>
               <span style={{ fontSize: "11px", color: "#64748B", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em" }}>Period Billable Hours</span>
               <div style={{ display: "flex", alignItems: "baseline", gap: "8px", marginTop: "4px" }}>
-                <strong style={{ fontSize: "22px", fontWeight: 850, color: "#0F172A" }}>480.0h</strong>
+                <strong style={{ fontSize: "22px", fontWeight: 850, color: "#0F172A" }}>{previewBillableHours.toFixed(1)}h</strong>
                 <span style={{ fontSize: "11px", color: "#64748B" }}>of 510h capacity</span>
               </div>
-              {user ? (
-                <button
-                  type="button"
-                  onClick={() => void logout?.()}
-                  style={{ marginTop: "10px", display: "inline-flex", alignItems: "center", gap: "6px", border: "1px solid #E2E8F0", borderRadius: "7px", background: "#FFFFFF", color: "#526678", padding: "6px 9px", fontSize: "11px", fontWeight: 700, cursor: "pointer" }}
-                >
-                  <LogOut size={14} />
-                  Log out
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setErrorMessage(null);
-                    setAuthMode("login");
-                  }}
-                  style={{ marginTop: "10px", display: "inline-flex", alignItems: "center", gap: "6px", border: "1px solid #BFDBFE", borderRadius: "7px", background: "#EFF6FF", color: "#1D4ED8", padding: "6px 9px", fontSize: "11px", fontWeight: 700, cursor: "pointer" }}
-                >
-                  <LogIn size={14} />
-                  Log in to view live count
-                </button>
-              )}
+              <span style={{ display: "block", marginTop: "8px", fontSize: "10px", color: "#64748B" }}>
+                Demo counter updates every 1–2 seconds
+              </span>
             </div>
             <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: "12px", padding: "14px 16px" }}>
               <span style={{ fontSize: "11px", color: "#64748B", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em" }}>Estimated Revenue</span>
@@ -749,144 +563,12 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
         </div>
       </section>
 
-      {/* Enterprise Core Capabilities Interactive Showcase */}
+      {/* Enterprise Core Capabilities */}
       <section className="landing-features" id="enterprise-capabilities">
         <div className="section-head">
           <span className="section-eyebrow">Enterprise Core Capabilities</span>
           <h2>Engineered for High-Performance Consulting Operations</h2>
           <p>Built from the ground up for strict financial integrity and organizational accountability.</p>
-        </div>
-
-        {/* 2-Column Showcase: Floating Nav Menu + Active Capability Card */}
-        <div className="enterprise-showcase-layout">
-          {/* Left Column: Floating Nav Card (styled matching Image 6) */}
-          <aside className="floating-nav-card" aria-label="Capabilities Navigation">
-            <div className="floating-nav-group">
-              <span className="floating-nav-group-title">Services & Capabilities</span>
-              <ul className="floating-nav-list">
-                {ENTERPRISE_CAPABILITIES.filter((c) => c.category === "services").map((cap) => {
-                  const isActive = activeCapability === cap.id;
-                  return (
-                    <li key={cap.id}>
-                      <button
-                        type="button"
-                        className={`floating-nav-item ${isActive ? "is-active" : ""}`}
-                        onClick={() => setActiveCapability(cap.id)}
-                        onMouseEnter={() => setActiveCapability(cap.id)}
-                        aria-pressed={isActive}
-                      >
-                        <span>{cap.title}</span>
-                        {isActive && <ChevronRight size={15} />}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-
-            <div className="floating-nav-group">
-              <span className="floating-nav-group-title">Resources & Compliance</span>
-              <ul className="floating-nav-list">
-                {ENTERPRISE_CAPABILITIES.filter((c) => c.category === "resources").map((cap) => {
-                  const isActive = activeCapability === cap.id;
-                  return (
-                    <li key={cap.id}>
-                      <button
-                        type="button"
-                        className={`floating-nav-item ${isActive ? "is-active" : ""}`}
-                        onClick={() => setActiveCapability(cap.id)}
-                        onMouseEnter={() => setActiveCapability(cap.id)}
-                        aria-pressed={isActive}
-                      >
-                        <span>{cap.title}</span>
-                        {isActive && <ChevronRight size={15} />}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-
-            <div className="floating-nav-divider" />
-
-            <button
-              type="button"
-              className="floating-nav-btn-create"
-              onClick={() => setAuthMode("registerOrg")}
-            >
-              <span>Create Organization</span>
-              <ArrowRight size={16} />
-            </button>
-          </aside>
-
-          {/* Right Column: Active Capability Display Card with Photo & Specs */}
-          {(() => {
-            const activeItem = ENTERPRISE_CAPABILITIES.find((c) => c.id === activeCapability) ?? ENTERPRISE_CAPABILITIES[0];
-            return (
-              <article className="showcase-display-card" key={activeItem.id}>
-                <div className="showcase-image-wrapper">
-                  <img
-                    src={activeItem.imageUrl}
-                    alt={activeItem.imageAlt}
-                    className="showcase-image"
-                    loading="lazy"
-                  />
-                  <div className="showcase-image-overlay">
-                    <div className="showcase-badges-top">
-                      <span className="showcase-badge-pill">
-                        <ShieldCheck size={13} />
-                        {activeItem.badge}
-                      </span>
-                      <span className="showcase-category-pill">
-                        {activeItem.category === "services" ? "Enterprise Capability" : "Compliance & Assurance"}
-                      </span>
-                    </div>
-                    <div className="showcase-image-title-wrap">
-                      <span className="showcase-eyebrow-light">{activeItem.eyebrow}</span>
-                      <h3 className="showcase-image-heading">{activeItem.title}</h3>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="showcase-content">
-                  <p className="showcase-tagline">{activeItem.tagline}</p>
-
-                  <div className="showcase-stats-grid">
-                    {activeItem.stats.map((stat) => (
-                      <div key={stat.label} className="showcase-stat-box">
-                        <span className="showcase-stat-value">{stat.value}</span>
-                        <span className="showcase-stat-label">{stat.label}</span>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="showcase-features-heading">Enterprise Operational Guarantees</div>
-                  <ul className="showcase-feature-list">
-                    {activeItem.features.map((feat, index) => (
-                      <li key={index} className="showcase-feature-item">
-                        <CheckCircle2 size={16} />
-                        <span>{feat}</span>
-                      </li>
-                    ))}
-                  </ul>
-
-                  <div className="showcase-action-row">
-                    <Link href={activeItem.link} className="showcase-btn-primary">
-                      <span>Explore Deep Dive & Architecture</span>
-                      <ArrowRight size={16} />
-                    </Link>
-                    <button
-                      type="button"
-                      className="showcase-btn-secondary"
-                      onClick={() => setAuthMode("registerOrg")}
-                    >
-                      <span>Register Workspace</span>
-                    </button>
-                  </div>
-                </div>
-              </article>
-            );
-          })()}
         </div>
 
         {/* Feature Pillars */}
