@@ -1,11 +1,27 @@
 import { useState, useRef, useEffect } from "react";
-import { Bell, Check, CheckCheck, Clock, ExternalLink, ShieldCheck, UserCheck, UserPlus, UserX, X } from "lucide-react";
+import { useLocation } from "wouter";
+import {
+  Bell,
+  Check,
+  CheckCheck,
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  ShieldCheck,
+  UserCheck,
+  UserPlus,
+  UserX,
+  AlertTriangle,
+  AlertCircle,
+  X,
+} from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 
 export function NotificationCenter() {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const [, setLocation] = useLocation();
 
   const utils = trpc.useUtils();
   const { data: unreadData } = trpc.notifications.unreadCount.useQuery(undefined, {
@@ -53,13 +69,21 @@ export function NotificationCenter() {
   const getIcon = (type: string) => {
     switch (type) {
       case "JOIN_REQUEST_SUBMITTED":
-        return <UserPlus size={16} className="text-sky-400" />;
+        return <UserPlus size={16} className="text-sky-500" />;
       case "JOIN_REQUEST_APPROVED":
-        return <UserCheck size={16} className="text-emerald-400" />;
+        return <UserCheck size={16} className="text-emerald-500" />;
       case "JOIN_REQUEST_REJECTED":
-        return <UserX size={16} className="text-rose-400" />;
+        return <UserX size={16} className="text-rose-500" />;
+      case "TIMESHEET_SUBMITTED":
+        return <Clock size={16} className="text-amber-500" />;
+      case "TIMESHEET_APPROVED":
+        return <CheckCircle2 size={16} className="text-emerald-500" />;
+      case "TIMESHEET_REJECTED":
+        return <AlertTriangle size={16} className="text-rose-500" />;
+      case "RETAINER_ALERT":
+        return <AlertCircle size={16} className="text-orange-500" />;
       default:
-        return <Bell size={16} className="text-amber-400" />;
+        return <Bell size={16} className="text-emerald-500" />;
     }
   };
 
@@ -148,6 +172,19 @@ export function NotificationCenter() {
                   }`}
                   onClick={(e) => {
                     if (!item.read) handleMarkAsRead(item.id, e);
+                    if (item.type === "JOIN_REQUEST_SUBMITTED") {
+                      setLocation("/settings");
+                      setOpen(false);
+                    } else if (item.type === "TIMESHEET_SUBMITTED") {
+                      setLocation("/approvals");
+                      setOpen(false);
+                    } else if (item.type === "TIMESHEET_APPROVED" || item.type === "TIMESHEET_REJECTED") {
+                      setLocation("/time-tracking");
+                      setOpen(false);
+                    } else if (item.type === "RETAINER_ALERT") {
+                      setLocation("/retainers");
+                      setOpen(false);
+                    }
                   }}
                 >
                   <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-50 border border-slate-200/80">

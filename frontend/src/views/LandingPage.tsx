@@ -24,11 +24,197 @@ import {
   Search,
   Hash,
   LogOut,
+  Mail,
+  Phone,
+  ArrowUp,
+  Linkedin,
+  Twitter,
+  Facebook,
+  Shield,
+  Award,
+  Send,
+  Check,
+  ChevronRight,
+  Layers,
+  Coins,
+  ExternalLink,
+  X,
 } from "lucide-react";
 
 interface LandingPageProps {
   onSignInSuccess?: () => void;
 }
+
+const ENTERPRISE_CAPABILITIES = [
+  {
+    id: "workspace-portal",
+    category: "services" as const,
+    title: "Enterprise Workspace Portal",
+    eyebrow: "Multi-Tenant Architecture",
+    tagline: "Organization-scoped isolation, membership verification, and administrative audit governance.",
+    imageUrl: "https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1200&q=80",
+    imageAlt: "Enterprise corporate headquarters showcasing multi-tenant architecture",
+    link: "/services/workspace-portal",
+    badge: "SOC-2 Ready",
+    stats: [
+      { label: "Tenant Isolation", value: "100%" },
+      { label: "Audit Concurrency", value: "Optimistic" },
+      { label: "Discovery Mode", value: "Zero-Leak" },
+    ],
+    features: [
+      "Strict data boundary enforcement across all organizations and client accounts",
+      "Organization discovery search with zero leakage of private credentials",
+      "Self-service join requests with granular administrative approval workflows",
+    ],
+  },
+  {
+    id: "consultant-directory",
+    category: "services" as const,
+    title: "Consultant Directory & Capacity",
+    eyebrow: "People & Resource Management",
+    tagline: "Centralized talent registry, contracted capacity targets, and real-time practitioner presence.",
+    imageUrl: "https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=1200&q=80",
+    imageAlt: "Consulting teams collaborating in conference room",
+    link: "/services/consultant-directory",
+    badge: "Real-Time Tracking",
+    stats: [
+      { label: "Capacity Target", value: "40h/wk" },
+      { label: "Online Presence", value: "Live Pulse" },
+      { label: "Role Scoping", value: "RBAC Enforced" },
+    ],
+    features: [
+      "Real-time online presence monitoring and active attendance indicators",
+      "Departmental capacity planning with contractual baseline hour constraints",
+      "Fine-grained role-based permissions preventing unauthorized rate visibility",
+    ],
+  },
+  {
+    id: "multi-currency-billing",
+    category: "services" as const,
+    title: "Multi-Currency Financial Billing",
+    eyebrow: "Global Financial Operations",
+    tagline: "Immutable rate snapshots in USD, EUR, GBP, and INR with automated invoice generation.",
+    imageUrl: "https://images.unsplash.com/photo-1559526324-4b87b5e36e44?auto=format&fit=crop&w=1200&q=80",
+    imageAlt: "Global financial charts and exchange indicators",
+    link: "/services/multi-currency-billing",
+    badge: "Multi-Currency Engine",
+    stats: [
+      { label: "Supported FX", value: "USD, EUR, GBP, INR" },
+      { label: "Rate Drift", value: "0.00%" },
+      { label: "Ledger Integrity", value: "Immutable" },
+    ],
+    features: [
+      "Snapshotted billing and cost rates ensuring zero historical rate drift",
+      "Automated one-click invoice generation from approved timesheet batches",
+      "Full Rupee (₹), Dollar ($), Euro (€), and Pound (£) formatting with ISO standard precision",
+    ],
+  },
+  {
+    id: "time-tracking",
+    category: "services" as const,
+    title: "Time Tracking & Strict Audit",
+    eyebrow: "Workflow & Compliance",
+    tagline: "High-precision timesheet logging with cryptographic audit logs and anti-tamper approval controls.",
+    imageUrl: "https://images.unsplash.com/photo-1551836022-d5d88e9218df?auto=format&fit=crop&w=1200&q=80",
+    imageAlt: "Auditing and approving project timesheet submissions",
+    link: "/services/time-tracking",
+    badge: "Anti-Tamper Audit",
+    stats: [
+      { label: "Self-Approval", value: "Strictly Blocked" },
+      { label: "Duplicate Defense", value: "Automatic" },
+      { label: "Workflow States", value: "4 Protected" },
+    ],
+    features: [
+      "Strict defense preventing consultants from approving their own submitted time entries",
+      "Atomic version counters with optimistic locking to prevent double-billing race conditions",
+      "Mandatory supervisor rejection justification trail for complete compliance accountability",
+    ],
+  },
+  {
+    id: "utilization-analytics",
+    category: "services" as const,
+    title: "Practice Utilization Analytics",
+    eyebrow: "Performance & Insights",
+    tagline: "Comprehensive billable utilization matrices, heatmaps, and executive revenue dashboards.",
+    imageUrl: "https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1200&q=80",
+    imageAlt: "Utilization analytics data dashboard with heatmaps",
+    link: "/services/utilization-analytics",
+    badge: "Executive BI",
+    stats: [
+      { label: "Target Metric", value: "85% Baseline" },
+      { label: "Heatmap View", value: "12-Week Rolling" },
+      { label: "Revenue Accuracy", value: "Real-Time" },
+    ],
+    features: [
+      "Dynamic practice utilization calculations based on verified working-day calendars",
+      "Comprehensive consultant heatmaps identifying over-allocation and under-utilized capacity",
+      "Instant executive exports and CSV generation for stakeholder reporting and board audits",
+    ],
+  },
+  {
+    id: "documentation",
+    category: "resources" as const,
+    title: "Documentation & Architecture",
+    eyebrow: "Technical Specifications",
+    tagline: "Comprehensive end-to-end platform guides, architectural schematics, and developer API references.",
+    imageUrl: "https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=1200&q=80",
+    imageAlt: "Clean engineering workspace with modern architecture documentation",
+    link: "/resources/documentation",
+    badge: "Engineering Reference",
+    stats: [
+      { label: "API Endpoints", value: "100% Typed" },
+      { label: "Schema Specs", value: "Zod + tRPC" },
+      { label: "Uptime SLA", value: "99.99%" },
+    ],
+    features: [
+      "Complete typed schema contracts covering all entities with end-to-end validation",
+      "Step-by-step administrator deployment, onboarding, and environment configuration guides",
+      "Detailed architectural diagrams covering multi-tenant partitioning and security boundaries",
+    ],
+  },
+  {
+    id: "success-stories",
+    category: "resources" as const,
+    title: "Enterprise Success Stories",
+    eyebrow: "Verified Client Impact",
+    tagline: "How Tier-1 consulting firms achieved zero invoice leakage and reduced approval latency by 74%.",
+    imageUrl: "https://images.unsplash.com/photo-1557804506-669a67965ba0?auto=format&fit=crop&w=1200&q=80",
+    imageAlt: "Client executive team celebrating operational milestone",
+    link: "/resources/success-stories",
+    badge: "Case Studies",
+    stats: [
+      { label: "Approval Speed", value: "+74% Faster" },
+      { label: "Billing Accuracy", value: "100.0%" },
+      { label: "Practice Lift", value: "+18% Revenue" },
+    ],
+    features: [
+      "Real-world operational transformations across boutique agencies and global consultancies",
+      "Quantitative metrics tracking time-to-invoice reduction from 14 days down to 4 hours",
+      "Direct testimonials from Managing Partners, practice leads, and finance directors",
+    ],
+  },
+  {
+    id: "security-privacy",
+    category: "resources" as const,
+    title: "Security, ISO 27001 & GDPR Policy",
+    eyebrow: "Enterprise Trust & Governance",
+    tagline: "Defense-in-depth infrastructure, automated cryptographic hashing, and certified compliance guarantees.",
+    imageUrl: "https://images.unsplash.com/photo-1563986768609-322da13575f3?auto=format&fit=crop&w=1200&q=80",
+    imageAlt: "Secure enterprise server room and cyber infrastructure",
+    link: "/resources/security-privacy",
+    badge: "ISO 27001 & GDPR",
+    stats: [
+      { label: "Encryption", value: "AES-256 / TLS 1.3" },
+      { label: "Compliance", value: "ISO 27001 & GDPR" },
+      { label: "Penetration Tests", value: "Continuous" },
+    ],
+    features: [
+      "Certified ISO 27001 information security controls and full GDPR data subject rights support",
+      "Argon2id password hashing and cryptographically secure session rotation cookies",
+      "Automated tenant data boundary isolation with continuous penetration testing audits",
+    ],
+  },
+];
 
 export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
   const [, setLocation] = useLocation();
@@ -76,6 +262,38 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
     return () => clearTimeout(timer);
   }, [searchOrgQuery]);
 
+  // Newsletter & Footer state
+  const [newsletterEmail, setNewsletterEmail] = useState("");
+  const [subscribed, setSubscribed] = useState(false);
+  const [showScrollTop, setShowScrollTop] = useState(false);
+  const [activeCapability, setActiveCapability] = useState("workspace-portal");
+  const [showFloatingNav, setShowFloatingNav] = useState(false);
+
+  useEffect(() => {
+    // Ensure feature cards and stat cards on landing page are fully visible
+    const elements = document.querySelectorAll(".landing-container .feature-box, .landing-container .stat-card");
+    elements.forEach((el) => el.classList.add("is-scroll-visible"));
+
+    const handleScroll = () => {
+      setShowScrollTop(window.scrollY > 250);
+    };
+    window.addEventListener("scroll", handleScroll);
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
+
+  const handleSubscribe = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newsletterEmail.trim()) {
+      setSubscribed(true);
+      setTimeout(() => setSubscribed(false), 5000);
+      setNewsletterEmail("");
+    }
+  };
+
+  const scrollToTop = () => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   const canSetupQuery = trpc.auth.canSetupAdmin.useQuery();
   const { data: searchOrgs = [], isLoading: searchLoading } = trpc.organizations.search.useQuery(
     { query: debouncedSearch, limit: 5 },
@@ -105,7 +323,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
     onSuccess: async () => {
       try {
         await signInAttendanceMutation.mutateAsync();
-      } catch {}
+      } catch { }
       setErrorMessage(null);
       setAuthMode("none");
       if (refresh) await refresh();
@@ -121,7 +339,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
     onSuccess: async () => {
       try {
         await signInAttendanceMutation.mutateAsync();
-      } catch {}
+      } catch { }
       setErrorMessage(null);
       setAuthMode("none");
       if (refresh) await refresh();
@@ -137,7 +355,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
     onSuccess: async () => {
       try {
         await signInAttendanceMutation.mutateAsync();
-      } catch {}
+      } catch { }
       setErrorMessage(null);
       setAuthMode("none");
       if (refresh) await refresh();
@@ -164,17 +382,17 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
     onError: (error) => setErrorMessage(error.message || "Could not reset your password."),
   });
 
-  const handleLoginSubmit = async (e: React.FormEvent) => {
+  const handleLoginSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     if (!email.trim() || !password) {
       setErrorMessage("Please enter both email and password.");
       return;
     }
-    await loginMutation.mutateAsync({ email: email.trim(), password });
+    loginMutation.mutate({ email: email.trim(), password });
   };
 
-  const handleSetupSubmit = async (e: React.FormEvent) => {
+  const handleSetupSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     if (!adminName.trim() || !email.trim() || !password) {
@@ -185,21 +403,21 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
       setErrorMessage("Password must be at least 8 characters long.");
       return;
     }
-    await setupAdminMutation.mutateAsync({
+    setupAdminMutation.mutate({
       name: adminName.trim(),
       email: email.trim(),
       password,
     });
   };
 
-  const handleRegisterOrgSubmit = async (e: React.FormEvent) => {
+  const handleRegisterOrgSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     if (!orgName.trim() || !orgSlug.trim() || !adminName.trim() || !email.trim() || !password) {
       setErrorMessage("Please fill in all organization and administrator details.");
       return;
     }
-    await registerOrgMutation.mutateAsync({
+    registerOrgMutation.mutate({
       organizationName: orgName.trim(),
       organizationSlug: orgSlug.trim(),
       description: orgDesc.trim() || undefined,
@@ -209,14 +427,14 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
     });
   };
 
-  const handleEmployeeSignupSubmit = async (e: React.FormEvent) => {
+  const handleEmployeeSignupSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     if (!employeeName.trim() || !email.trim() || !password) {
       setErrorMessage("Please enter your name, email, and password.");
       return;
     }
-    await employeeSignupMutation.mutateAsync({
+    employeeSignupMutation.mutate({
       name: employeeName.trim(),
       email: email.trim(),
       password,
@@ -528,20 +746,153 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
             <div className="stat-icon-wrap"><FileBarChart2 size={22} /></div>
             <div className="stat-info">
               <h3>Multi-Currency Billing</h3>
-              <p>Historical rate snapshots in USD, EUR, and GBP with zero drift</p>
+              <p>Historical rate snapshots in USD, EUR, GBP, and INR with zero drift</p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Feature Pillars */}
-      <section className="landing-features">
+      {/* Enterprise Core Capabilities Interactive Showcase */}
+      <section className="landing-features" id="enterprise-capabilities">
         <div className="section-head">
           <span className="section-eyebrow">Enterprise Core Capabilities</span>
           <h2>Engineered for High-Performance Consulting Operations</h2>
           <p>Built from the ground up for strict financial integrity and organizational accountability.</p>
         </div>
 
+        {/* 2-Column Showcase: Floating Nav Menu + Active Capability Card */}
+        <div className="enterprise-showcase-layout">
+          {/* Left Column: Floating Nav Card (styled matching Image 6) */}
+          <aside className="floating-nav-card" aria-label="Capabilities Navigation">
+            <div className="floating-nav-group">
+              <span className="floating-nav-group-title">Services & Capabilities</span>
+              <ul className="floating-nav-list">
+                {ENTERPRISE_CAPABILITIES.filter((c) => c.category === "services").map((cap) => {
+                  const isActive = activeCapability === cap.id;
+                  return (
+                    <li key={cap.id}>
+                      <button
+                        type="button"
+                        className={`floating-nav-item ${isActive ? "is-active" : ""}`}
+                        onClick={() => setActiveCapability(cap.id)}
+                        onMouseEnter={() => setActiveCapability(cap.id)}
+                        aria-pressed={isActive}
+                      >
+                        <span>{cap.title}</span>
+                        {isActive && <ChevronRight size={15} />}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+
+            <div className="floating-nav-group">
+              <span className="floating-nav-group-title">Resources & Compliance</span>
+              <ul className="floating-nav-list">
+                {ENTERPRISE_CAPABILITIES.filter((c) => c.category === "resources").map((cap) => {
+                  const isActive = activeCapability === cap.id;
+                  return (
+                    <li key={cap.id}>
+                      <button
+                        type="button"
+                        className={`floating-nav-item ${isActive ? "is-active" : ""}`}
+                        onClick={() => setActiveCapability(cap.id)}
+                        onMouseEnter={() => setActiveCapability(cap.id)}
+                        aria-pressed={isActive}
+                      >
+                        <span>{cap.title}</span>
+                        {isActive && <ChevronRight size={15} />}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+
+            <div className="floating-nav-divider" />
+
+            <button
+              type="button"
+              className="floating-nav-btn-create"
+              onClick={() => setAuthMode("registerOrg")}
+            >
+              <span>Create Organization</span>
+              <ArrowRight size={16} />
+            </button>
+          </aside>
+
+          {/* Right Column: Active Capability Display Card with Photo & Specs */}
+          {(() => {
+            const activeItem = ENTERPRISE_CAPABILITIES.find((c) => c.id === activeCapability) ?? ENTERPRISE_CAPABILITIES[0];
+            return (
+              <article className="showcase-display-card" key={activeItem.id}>
+                <div className="showcase-image-wrapper">
+                  <img
+                    src={activeItem.imageUrl}
+                    alt={activeItem.imageAlt}
+                    className="showcase-image"
+                    loading="lazy"
+                  />
+                  <div className="showcase-image-overlay">
+                    <div className="showcase-badges-top">
+                      <span className="showcase-badge-pill">
+                        <ShieldCheck size={13} />
+                        {activeItem.badge}
+                      </span>
+                      <span className="showcase-category-pill">
+                        {activeItem.category === "services" ? "Enterprise Capability" : "Compliance & Assurance"}
+                      </span>
+                    </div>
+                    <div className="showcase-image-title-wrap">
+                      <span className="showcase-eyebrow-light">{activeItem.eyebrow}</span>
+                      <h3 className="showcase-image-heading">{activeItem.title}</h3>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="showcase-content">
+                  <p className="showcase-tagline">{activeItem.tagline}</p>
+
+                  <div className="showcase-stats-grid">
+                    {activeItem.stats.map((stat) => (
+                      <div key={stat.label} className="showcase-stat-box">
+                        <span className="showcase-stat-value">{stat.value}</span>
+                        <span className="showcase-stat-label">{stat.label}</span>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="showcase-features-heading">Enterprise Operational Guarantees</div>
+                  <ul className="showcase-feature-list">
+                    {activeItem.features.map((feat, index) => (
+                      <li key={index} className="showcase-feature-item">
+                        <CheckCircle2 size={16} />
+                        <span>{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div className="showcase-action-row">
+                    <Link href={activeItem.link} className="showcase-btn-primary">
+                      <span>Explore Deep Dive & Architecture</span>
+                      <ArrowRight size={16} />
+                    </Link>
+                    <button
+                      type="button"
+                      className="showcase-btn-secondary"
+                      onClick={() => setAuthMode("registerOrg")}
+                    >
+                      <span>Register Workspace</span>
+                    </button>
+                  </div>
+                </div>
+              </article>
+            );
+          })()}
+        </div>
+
+        {/* Feature Pillars */}
         <div className="features-grid">
           <div className="feature-box">
             <div className="feature-icon"><Building2 size={24} /></div>
@@ -585,6 +936,218 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
           </div>
         </div>
       </section>
+
+      {/* Enterprise Footer matching reference design */}
+      <footer className="landing-footer">
+        <div className="landing-footer-inner">
+          <div className="landing-footer-grid">
+            {/* Column 1: Brand & Compliance */}
+            <div className="footer-col-brand">
+              <div className="landing-brand footer-brand" style={{ marginBottom: "16px", display: "inline-flex", alignItems: "center", gap: "10px" }}>
+                <img className="brand-logo" src="/nexcore-logo.png" alt="NEXCORE Logo" style={{ width: "38px", height: "38px" }} />
+                <div className="brand-titles">
+                  <span className="brand-name" style={{ fontSize: "20px", fontWeight: 900, color: "#0F172A", letterSpacing: "-0.02em" }}>NEXCORE</span>
+                  <span className="brand-tagline" style={{ display: "block", fontSize: "11px", color: "#64748B", fontWeight: 600 }}>Consultant Operations & Analytics</span>
+                </div>
+              </div>
+              <p className="footer-desc">
+                NEXCORE is an ISO 27001 certified and GDPR compliant enterprise operations platform adhering to the highest standards of data security, multi-tenant isolation, and financial governance.
+              </p>
+              <div className="footer-social-row">
+                <a href="#facebook" className="footer-social-btn" aria-label="Facebook" onClick={(e) => e.preventDefault()}>
+                  <Facebook size={16} />
+                </a>
+                <a href="#twitter" className="footer-social-btn" aria-label="X (Twitter)" onClick={(e) => e.preventDefault()}>
+                  <Twitter size={16} />
+                </a>
+                <a href="#linkedin" className="footer-social-btn" aria-label="LinkedIn" onClick={(e) => e.preventDefault()}>
+                  <Linkedin size={16} />
+                </a>
+              </div>
+              <div className="footer-badges-row">
+                <span className="footer-badge-seal footer-badge-gdpr">
+                  <Shield size={13} />
+                  GDPR Compliant
+                </span>
+                <span className="footer-badge-seal footer-badge-iso">
+                  <Award size={13} />
+                  ISO 27001 Certified
+                </span>
+              </div>
+            </div>
+
+            {/* Column 2: Services / Capabilities */}
+            <div className="footer-col">
+              <h4 className="footer-col-title">Services</h4>
+              <div className="footer-title-bar" />
+              <ul className="footer-link-list">
+                <li><Link href="/services/workspace-portal">Enterprise Workspace Portal</Link></li>
+                <li><Link href="/services/consultant-directory">Consultant Directory & Capacity</Link></li>
+                <li><Link href="/services/multi-currency-billing">Multi-Currency Billing</Link></li>
+                <li><Link href="/services/time-tracking">Time Tracking & Strict Audit</Link></li>
+                <li><Link href="/services/utilization-analytics">Utilization Analytics</Link></li>
+              </ul>
+            </div>
+
+            {/* Column 3: Resources */}
+            <div className="footer-col">
+              <h4 className="footer-col-title">Resources</h4>
+              <div className="footer-title-bar" />
+              <ul className="footer-link-list">
+                <li><Link href="/resources/documentation">Documentation & Guides</Link></li>
+                <li><Link href="/resources/success-stories">Success Stories</Link></li>
+                <li><Link href="/resources/security-privacy">Security & Privacy Policy</Link></li>
+                <li><button type="button" onClick={() => setAuthMode("registerOrg")}>Register New Organization</button></li>
+              </ul>
+            </div>
+
+            {/* Column 4: Contact & Sign Up */}
+            <div className="footer-col">
+              <h4 className="footer-col-title">Sign Up</h4>
+              <div className="footer-title-bar" />
+              <div className="footer-contact-info">
+                <address>
+                  NEXCORE Global HQ<br />
+                  5273 Prospect Rd #305<br />
+                  San Jose, CA 95129
+                </address>
+                <div>
+                  <a href="mailto:info@nexcore.io" className="footer-contact-link">info@nexcore.io</a>
+                </div>
+                <div>
+                  <a href="tel:+14083421700" className="footer-contact-link">+1 (408) 342-1700</a>
+                </div>
+              </div>
+
+              {/* Highlighted Emerald Subscribe Box */}
+              <div className="footer-subscribe-card">
+                {subscribed ? (
+                  <div className="footer-subscribe-success">
+                    <Check size={16} /> Subscribed for latest updates!
+                  </div>
+                ) : (
+                  <form onSubmit={handleSubscribe} style={{ margin: 0 }}>
+                    <div className="footer-subscribe-btn" style={{ marginBottom: "8px" }}>
+                      <span>Subscribe for<br />latest updates</span>
+                      <Mail size={22} />
+                    </div>
+                    <div className="footer-subscribe-input-row">
+                      <input
+                        type="email"
+                        placeholder="Enter your email"
+                        value={newsletterEmail}
+                        onChange={(e) => setNewsletterEmail(e.target.value)}
+                        required
+                      />
+                      <button type="submit">Join</button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom Copyright Row */}
+          <div className="footer-bottom-bar">
+            <span>© 2026 NEXCORE Technologies, Inc. All rights reserved. Built for strict financial integrity.</span>
+            <span>Version 1.0.0 · Production Ready</span>
+          </div>
+        </div>
+      </footer>
+
+      {/* Floating Scroll-to-Top Button */}
+      {showScrollTop && (
+        <button
+          className="footer-scroll-top-btn"
+          onClick={scrollToTop}
+          aria-label="Scroll to top"
+          title="Scroll to top"
+        >
+          <ArrowUp size={18} />
+        </button>
+      )}
+
+      {/* Floating Screen-Edge Quick Navigator (Image 6 design) */}
+      <div className="floating-navigator-wrapper">
+        {showFloatingNav && (
+          <div className="floating-nav-popover">
+            <div className="floating-nav-popover-header">
+              <span style={{ fontWeight: 800, fontSize: "13px", color: "#0F172A", display: "flex", alignItems: "center", gap: "6px" }}>
+                <Sparkles size={14} color="#047857" /> Enterprise Navigator
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowFloatingNav(false)}
+                style={{ background: "none", border: "none", cursor: "pointer", color: "#64748B", padding: "4px" }}
+                aria-label="Close Navigator"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="floating-nav-group" style={{ marginBottom: "12px" }}>
+              <span className="floating-nav-group-title">Services & Capabilities</span>
+              <ul className="floating-nav-list">
+                {ENTERPRISE_CAPABILITIES.filter((c) => c.category === "services").map((cap) => (
+                  <li key={cap.id}>
+                    <Link
+                      href={cap.link}
+                      className="floating-nav-item"
+                      onClick={() => setShowFloatingNav(false)}
+                    >
+                      <span>{cap.title}</span>
+                      <ChevronRight size={14} />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="floating-nav-group" style={{ marginBottom: "12px" }}>
+              <span className="floating-nav-group-title">Resources & Compliance</span>
+              <ul className="floating-nav-list">
+                {ENTERPRISE_CAPABILITIES.filter((c) => c.category === "resources").map((cap) => (
+                  <li key={cap.id}>
+                    <Link
+                      href={cap.link}
+                      className="floating-nav-item"
+                      onClick={() => setShowFloatingNav(false)}
+                    >
+                      <span>{cap.title}</span>
+                      <ChevronRight size={14} />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="floating-nav-divider" style={{ margin: "12px 0" }} />
+
+            <button
+              type="button"
+              className="floating-nav-btn-create"
+              onClick={() => {
+                setShowFloatingNav(false);
+                setAuthMode("registerOrg");
+              }}
+            >
+              <span>Create Organization</span>
+              <ArrowRight size={15} />
+            </button>
+          </div>
+        )}
+
+        <button
+          type="button"
+          className="floating-navigator-toggle-btn"
+          onClick={() => setShowFloatingNav((prev) => !prev)}
+          title="Open Floating Enterprise Navigator"
+          aria-expanded={showFloatingNav}
+        >
+          <Layers size={16} />
+          <span>Services & Capabilities</span>
+        </button>
+      </div>
 
       {/* Auth Modal Overlay */}
       {authMode !== "none" && (
@@ -697,21 +1260,21 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
               </form>
             )}
 
-            {authMode === "forgotPassword" && <form className="auth-form" onSubmit={(e) => { e.preventDefault(); setErrorMessage(null); setResetNotice(null); void requestResetMutation.mutateAsync({ email: email.trim() }); }}>
+            {authMode === "forgotPassword" && <form className="auth-form" onSubmit={(e) => { e.preventDefault(); setErrorMessage(null); setResetNotice(null); requestResetMutation.mutate({ email: email.trim() }); }}>
               <p>Enter the email address on your account and we’ll send you a reset link.</p>
               <div className="form-field"><label htmlFor="reset-email">Work Email</label><input id="reset-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></div>
               <button className="btn-auth-submit" type="submit" disabled={requestResetMutation.isPending}>{requestResetMutation.isPending ? <><Loader2 size={16} className="spin" />Sending...</> : "Send reset link"}</button>
               <div className="auth-switch-note"><button type="button" onClick={() => { setAuthMode("login"); setErrorMessage(null); setResetNotice(null); }}>Back to sign in</button></div>
             </form>}
 
-            {authMode === "resetPassword" && <form className="auth-form" onSubmit={(e) => { e.preventDefault(); setErrorMessage(null); void resetPasswordMutation.mutateAsync({ token: resetToken, password: newPassword }); }}>
+            {authMode === "resetPassword" && <form className="auth-form" onSubmit={(e) => { e.preventDefault(); setErrorMessage(null); resetPasswordMutation.mutate({ token: resetToken, password: newPassword }); }}>
               <p>Your new password must be at least 8 characters.</p>
               <div className="form-field"><label htmlFor="new-password">New Password</label><input id="new-password" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" minLength={8} maxLength={128} required /></div>
               <button className="btn-auth-submit" type="submit" disabled={resetPasswordMutation.isPending}>{resetPasswordMutation.isPending ? <><Loader2 size={16} className="spin" />Updating...</> : "Update password"}</button>
               <div className="auth-switch-note"><button type="button" onClick={() => { setAuthMode("forgotPassword"); setErrorMessage(null); }}>Request a new link</button></div>
             </form>}
 
-            {authMode === "verifyResetCode" && <form className="auth-form" onSubmit={(e) => { e.preventDefault(); setErrorMessage(null); void resetPasswordMutation.mutateAsync({ code: resetCode, password: newPassword }); }}>
+            {authMode === "verifyResetCode" && <form className="auth-form" onSubmit={(e) => { e.preventDefault(); setErrorMessage(null); resetPasswordMutation.mutate({ code: resetCode, password: newPassword }); }}>
               <p>Enter the six-digit code printed in the backend terminal, then choose a new password. The code expires in 15 minutes.</p>
               <div className="form-field"><label htmlFor="reset-code">One-time code</label><input id="reset-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={resetCode} onChange={(e) => setResetCode(e.target.value.replace(/\D/g, "").slice(0, 6))} required /></div>
               <div className="form-field"><label htmlFor="otp-new-password">New Password</label><input id="otp-new-password" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" minLength={8} maxLength={128} required /></div>

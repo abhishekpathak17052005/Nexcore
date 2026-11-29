@@ -12,6 +12,7 @@ RUN pnpm install --frozen-lockfile --filter=nexcore-frontend...
 
 # Build stage
 FROM base AS builder
+ENV BACKEND_URL=http://backend:5000
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/frontend/node_modules ./frontend/node_modules
 COPY . .
