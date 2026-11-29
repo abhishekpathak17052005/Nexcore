@@ -1,0 +1,581 @@
+import { TRPCError } from "@trpc/server";
+import type { Db, Filter } from "mongodb";
+import { ObjectId } from "mongodb";
+import {
+  collection,
+  requireMongoDb,
+  type InvoiceDocument,
+  type InvoiceItem,
+  type InvoiceStatus,
+  type CurrencyCode,
+  type ClientDocument,
+  type ProjectDocument,
+  type TimeEntryDocument,
+  type ConsultantDocument,
+} from "./mongo";
+import type { User } from "./types";
+import { assertOrganizationScope, assertPermission, orgFilter } from "./authorization";
+import { canViewFinancialData } from "./financialAccess";
+
+function id(value: ObjectId): string {
+  return value.toHexString();
+}
+
+export function recordId(value: string): ObjectId {
+  if (!ObjectId.isValid(value)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "A valid record identifier is required." });
+  }
+  return new ObjectId(value);
+}
+
+export interface InvoiceItemDto {
+  id: string;
+  description: string;
+  hours?: number | null;
+  rate?: number | null;
+  amount: number;
+  timeEntryIds?: string[];
+}
+
+export interface Invoice {
+  id: string;
+  organizationId: string | null;
+  invoiceNumber: string;
+  clientId: string;
+  clientName?: string;
+  clientCode?: string;
+  projectId: string | null;
+  projectName?: string | null;
+  issueDate: string;
+  dueDate: string;
+  status: InvoiceStatus;
+  currency: CurrencyCode;
+  items: InvoiceItemDto[];
+  subtotal: number;
+  taxPercent: number;
+  taxAmount: number;
+  total: number;
+  notes: string | null;
+  paymentTerms: string | null;
+  paidAt: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateInvoiceInput {
+  clientId: string;
+  projectId?: string | null;
+  issueDate: string;
+  dueDate: string;
+  currency: CurrencyCode;
+  items: Array<{
+    description: string;
+    hours?: number | null;
+    rate?: number | null;
+    amount: number;
+    timeEntryIds?: string[];
+  }>;
+  taxPercent?: number;
+  notes?: string | null;
+  paymentTerms?: string | null;
+}
+
+export interface GenerateInvoiceFromTimeInput {
+  clientId: string;
+  projectId?: string | null;
+  from: string;
+  to: string;
+  issueDate: string;
+  dueDate: string;
+  taxPercent?: number;
+  paymentTerms?: string | null;
+  notes?: string | null;
+}
+
+function toInvoice(doc: InvoiceDocument, clientName?: string, clientCode?: string, projectName?: string | null): Invoice {
+  return {
+    id: id(doc._id),
+    organizationId: doc.organizationId ? id(doc.organizationId) : null,
+    invoiceNumber: doc.invoiceNumber,
+    clientId: id(doc.clientId),
+    clientName,
+    clientCode,
+    projectId: doc.projectId ? id(doc.projectId) : null,
+    projectName,
+    issueDate: doc.issueDate,
+    dueDate: doc.dueDate,
+    status: doc.status,
+    currency: doc.currency,
+    items: (doc.items || []).map((it) => ({
+      id: it.id,
+      description: it.description,
+      hours: it.hours,
+      rate: it.rate,
+      amount: it.amount,
+      timeEntryIds: it.timeEntryIds?.map((tid) => (typeof tid === "string" ? tid : tid.toHexString())),
+    })),
+    subtotal: doc.subtotal,
+    taxPercent: doc.taxPercent || 0,
+    taxAmount: doc.taxAmount || 0,
+    total: doc.total,
+    notes: doc.notes || null,
+    paymentTerms: doc.paymentTerms || "Net 30",
+    paidAt: doc.paidAt ? doc.paidAt.toISOString() : null,
+    createdBy: id(doc.createdBy),
+    createdAt: doc.createdAt.toISOString(),
+    updatedAt: doc.updatedAt.toISOString(),
+  };
+}
+
+/**
+ * Generate sequential invoice number: INV-YYYY-XXXX scoped to this organization
+ */
+async function generateNextInvoiceNumber(db: Db, orgId?: ObjectId | null): Promise<string> {
+  const currentYear = new Date().getFullYear();
+  const prefix = `INV-${currentYear}-`;
+
+  const lastInvoice = await collection<InvoiceDocument>(db, "invoices")
+    .find({
+      ...(orgId ? { organizationId: orgId } : {}),
+      invoiceNumber: { $regex: `^${prefix}` },
+    })
+    .sort({ invoiceNumber: -1 })
+    .limit(1)
+    .next();
+
+  let nextSequence = 1;
+  if (lastInvoice && lastInvoice.invoiceNumber) {
+    const parts = lastInvoice.invoiceNumber.split("-");
+    const lastNum = parseInt(parts[2], 10);
+    if (!Number.isNaN(lastNum)) {
+      nextSequence = lastNum + 1;
+    }
+  }
+
+  return `${prefix}${String(nextSequence).padStart(4, "0")}`;
+}
+
+export async function listInvoices(
+  input: {
+    clientId?: string;
+    projectId?: string;
+    status?: InvoiceStatus;
+    currency?: CurrencyCode;
+    from?: string;
+    to?: string;
+    query?: string;
+    page?: number;
+    pageSize?: number;
+  },
+  actor: User
+): Promise<{ items: Invoice[]; total: number; page: number; pageSize: number }> {
+  assertPermission(actor, "clients.read");
+  const db = await requireMongoDb();
+
+  const filter: Filter<InvoiceDocument> = { ...orgFilter(actor) };
+
+  if (input.clientId) filter.clientId = recordId(input.clientId);
+  if (input.projectId) filter.projectId = recordId(input.projectId);
+  if (input.status) filter.status = input.status;
+  if (input.currency) filter.currency = input.currency;
+  if (input.from || input.to) {
+    filter.issueDate = {
+      ...(input.from ? { $gte: input.from } : {}),
+      ...(input.to ? { $lte: input.to } : {}),
+    };
+  }
+  if (input.query?.trim()) {
+    filter.invoiceNumber = { $regex: input.query.trim(), $options: "i" };
+  }
+
+  const page = input.page ?? 1;
+  const pageSize = Math.min(input.pageSize ?? 50, 100);
+  const skip = (page - 1) * pageSize;
+
+  const [total, docs] = await Promise.all([
+    collection<InvoiceDocument>(db, "invoices").countDocuments(filter),
+    collection<InvoiceDocument>(db, "invoices")
+      .find(filter)
+      .sort({ issueDate: -1, createdAt: -1 })
+      .skip(skip)
+      .limit(pageSize)
+      .toArray(),
+  ]);
+
+  // Bulk populate clients & projects
+  const clientIds = [...new Set(docs.map((d) => d.clientId))];
+  const projectIds = [...new Set(docs.map((d) => d.projectId).filter((pid): pid is ObjectId => Boolean(pid)))];
+
+  const [clients, projects] = await Promise.all([
+    clientIds.length > 0
+      ? collection<ClientDocument>(db, "clients").find({ _id: { $in: clientIds } }).toArray()
+      : [],
+    projectIds.length > 0
+      ? collection<ProjectDocument>(db, "projects").find({ _id: { $in: projectIds } }).toArray()
+      : [],
+  ]);
+
+  const clientMap = new Map(clients.map((c) => [c._id.toHexString(), c]));
+  const projectMap = new Map(projects.map((p) => [p._id.toHexString(), p]));
+
+  const items = docs.map((doc) => {
+    const client = clientMap.get(doc.clientId.toHexString());
+    const project = doc.projectId ? projectMap.get(doc.projectId.toHexString()) : null;
+    return toInvoice(doc, client?.name, client?.clientCode, project?.name);
+  });
+
+  return { items, total, page, pageSize };
+}
+
+export async function getInvoice(idValue: string, actor: User): Promise<Invoice> {
+  assertPermission(actor, "clients.read");
+  const db = await requireMongoDb();
+  const key = recordId(idValue);
+
+  const doc = await collection<InvoiceDocument>(db, "invoices").findOne({
+    _id: key,
+    ...orgFilter(actor),
+  });
+
+  if (!doc) throw new TRPCError({ code: "NOT_FOUND", message: "Invoice not found." });
+
+  const client = await collection<ClientDocument>(db, "clients").findOne({ _id: doc.clientId });
+  const project = doc.projectId ? await collection<ProjectDocument>(db, "projects").findOne({ _id: doc.projectId }) : null;
+
+  return toInvoice(doc, client?.name, client?.clientCode, project?.name);
+}
+
+export async function createInvoice(input: CreateInvoiceInput, actor: User): Promise<Invoice> {
+  assertPermission(actor, "clients.manage");
+  const db = await requireMongoDb();
+
+  const clientKey = recordId(input.clientId);
+  const client = await collection<ClientDocument>(db, "clients").findOne({
+    _id: clientKey,
+    ...orgFilter(actor),
+  });
+  if (!client) throw new TRPCError({ code: "NOT_FOUND", message: "Selected client was not found." });
+
+  let projectKey: ObjectId | null = null;
+  let projectName: string | null = null;
+  if (input.projectId) {
+    projectKey = recordId(input.projectId);
+    const project = await collection<ProjectDocument>(db, "projects").findOne({
+      _id: projectKey,
+      clientId: clientKey,
+      ...orgFilter(actor),
+    });
+    if (!project) throw new TRPCError({ code: "NOT_FOUND", message: "Selected project was not found for this client." });
+    projectName = project.name;
+  }
+
+  if (!input.items || input.items.length === 0) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "At least one line item is required." });
+  }
+
+  const orgId = actor.organizationId ? recordId(actor.organizationId) : null;
+  const invoiceNumber = await generateNextInvoiceNumber(db, orgId);
+
+  let subtotal = 0;
+  const formattedItems: InvoiceItem[] = input.items.map((item, index) => {
+    const amount = Number(item.amount);
+    if (Number.isNaN(amount) || amount < 0) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: `Line item #${index + 1} amount must be positive.` });
+    }
+    subtotal += amount;
+    return {
+      id: `item-${Date.now()}-${index}`,
+      description: item.description.trim(),
+      hours: item.hours != null ? Number(item.hours) : null,
+      rate: item.rate != null ? Number(item.rate) : null,
+      amount: Math.round(amount * 100) / 100,
+      timeEntryIds: item.timeEntryIds?.map((tid) => recordId(tid)),
+    };
+  });
+
+  const taxPercent = Math.max(0, Math.min(100, Number(input.taxPercent || 0)));
+  const taxAmount = Math.round((subtotal * (taxPercent / 100)) * 100) / 100;
+  const total = Math.round((subtotal + taxAmount) * 100) / 100;
+
+  const now = new Date();
+  const doc: InvoiceDocument = {
+    _id: new ObjectId(),
+    organizationId: orgId,
+    invoiceNumber,
+    clientId: clientKey,
+    projectId: projectKey,
+    issueDate: input.issueDate,
+    dueDate: input.dueDate,
+    status: "Draft",
+    currency: input.currency || client.defaultCurrency || "USD",
+    items: formattedItems,
+    subtotal: Math.round(subtotal * 100) / 100,
+    taxPercent,
+    taxAmount,
+    total,
+    notes: input.notes?.trim() || null,
+    paymentTerms: input.paymentTerms?.trim() || "Net 30",
+    paidAt: null,
+    createdBy: recordId(actor.id),
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  await collection<InvoiceDocument>(db, "invoices").insertOne(doc);
+  return toInvoice(doc, client.name, client.clientCode, projectName);
+}
+
+/**
+ * Generate Invoice from Approved Time Entries
+ */
+export async function generateInvoiceFromTimeEntries(input: GenerateInvoiceFromTimeInput, actor: User): Promise<Invoice> {
+  assertPermission(actor, "clients.manage");
+  const db = await requireMongoDb();
+
+  const clientKey = recordId(input.clientId);
+  const client = await collection<ClientDocument>(db, "clients").findOne({
+    _id: clientKey,
+    ...orgFilter(actor),
+  });
+  if (!client) throw new TRPCError({ code: "NOT_FOUND", message: "Client not found." });
+
+  let projectKey: ObjectId | null = null;
+  let projectName: string | null = null;
+  if (input.projectId) {
+    projectKey = recordId(input.projectId);
+    const project = await collection<ProjectDocument>(db, "projects").findOne({
+      _id: projectKey,
+      clientId: clientKey,
+      ...orgFilter(actor),
+    });
+    if (!project) throw new TRPCError({ code: "NOT_FOUND", message: "Project not found." });
+    projectName = project.name;
+  }
+
+  // Find Approved, billable entries for this client within date range
+  const filter: Filter<TimeEntryDocument> = {
+    clientId: clientKey,
+    status: "Approved",
+    billingClassification: "Billable",
+    workDate: { $gte: input.from, $lte: input.to },
+    ...orgFilter(actor),
+  };
+  if (projectKey) filter.projectId = projectKey;
+
+  const timeEntries = await collection<TimeEntryDocument>(db, "timeEntries").find(filter).toArray();
+
+  if (timeEntries.length === 0) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `No approved billable time entries found for ${client.name} between ${input.from} and ${input.to}.`,
+    });
+  }
+
+  // Group line items by consultant and locked rate
+  const consultantIds = [...new Set(timeEntries.map((e) => e.consultantId))];
+  const consultants = await collection<ConsultantDocument>(db, "consultants")
+    .find({ _id: { $in: consultantIds } })
+    .toArray();
+  const consultantMap = new Map(consultants.map((c) => [c._id.toHexString(), c]));
+
+  // Group entries: Map key = `${consultantId}|${rate}`
+  const groupMap = new Map<string, { consultantName: string; role: string; rate: number; hours: number; entryIds: ObjectId[] }>();
+
+  for (const entry of timeEntries) {
+    const rate = entry.billingRateSnapshot || 0;
+    const cid = entry.consultantId.toHexString();
+    const groupKey = `${cid}|${rate}`;
+    const cons = consultantMap.get(cid);
+    const consultantName = cons ? `${cons.firstName} ${cons.lastName}` : "Consultant";
+    const role = cons?.role || "Consulting Practitioner";
+
+    const current = groupMap.get(groupKey) || {
+      consultantName,
+      role,
+      rate,
+      hours: 0,
+      entryIds: [],
+    };
+    current.hours += entry.hours;
+    current.entryIds.push(entry._id);
+    groupMap.set(groupKey, current);
+  }
+
+  const currency = timeEntries[0].currency || client.defaultCurrency || "USD";
+
+  const lineItems: InvoiceItem[] = [];
+  let subtotal = 0;
+  let itemIdx = 1;
+
+  for (const group of groupMap.values()) {
+    const hours = Math.round(group.hours * 100) / 100;
+    const amount = Math.round(hours * group.rate * 100) / 100;
+    subtotal += amount;
+
+    lineItems.push({
+      id: `item-${Date.now()}-${itemIdx++}`,
+      description: `${group.consultantName} (${group.role}) - ${hours} hrs @ ${group.rate}/hr`,
+      hours,
+      rate: group.rate,
+      amount,
+      timeEntryIds: group.entryIds,
+    });
+  }
+
+  const taxPercent = Math.max(0, Math.min(100, Number(input.taxPercent || 0)));
+  const taxAmount = Math.round((subtotal * (taxPercent / 100)) * 100) / 100;
+  const total = Math.round((subtotal + taxAmount) * 100) / 100;
+
+  const orgId = actor.organizationId ? recordId(actor.organizationId) : null;
+  const invoiceNumber = await generateNextInvoiceNumber(db, orgId);
+  const now = new Date();
+
+  const doc: InvoiceDocument = {
+    _id: new ObjectId(),
+    organizationId: orgId,
+    invoiceNumber,
+    clientId: clientKey,
+    projectId: projectKey,
+    issueDate: input.issueDate,
+    dueDate: input.dueDate,
+    status: "Draft",
+    currency,
+    items: lineItems,
+    subtotal: Math.round(subtotal * 100) / 100,
+    taxPercent,
+    taxAmount,
+    total,
+    notes: input.notes?.trim() || `Generated from ${timeEntries.length} approved time entries (${input.from} to ${input.to}).`,
+    paymentTerms: input.paymentTerms?.trim() || "Net 30",
+    paidAt: null,
+    createdBy: recordId(actor.id),
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  await collection<InvoiceDocument>(db, "invoices").insertOne(doc);
+  return toInvoice(doc, client.name, client.clientCode, projectName);
+}
+
+export async function updateInvoiceStatus(
+  idValue: string,
+  newStatus: InvoiceStatus,
+  actor: User
+): Promise<Invoice> {
+  assertPermission(actor, "clients.manage");
+  const db = await requireMongoDb();
+  const key = recordId(idValue);
+
+  const doc = await collection<InvoiceDocument>(db, "invoices").findOne({
+    _id: key,
+    ...orgFilter(actor),
+  });
+  if (!doc) throw new TRPCError({ code: "NOT_FOUND", message: "Invoice not found." });
+
+  const now = new Date();
+  const updates: Record<string, any> = {
+    status: newStatus,
+    updatedAt: now,
+  };
+
+  if (newStatus === "Paid" && !doc.paidAt) {
+    updates.paidAt = now;
+  } else if (newStatus !== "Paid") {
+    updates.paidAt = null;
+  }
+
+  await collection<InvoiceDocument>(db, "invoices").updateOne(
+    { _id: key },
+    { $set: updates }
+  );
+
+  return getInvoice(idValue, actor);
+}
+
+export async function deleteInvoice(idValue: string, actor: User): Promise<{ success: boolean }> {
+  assertPermission(actor, "clients.manage");
+  const db = await requireMongoDb();
+  const key = recordId(idValue);
+
+  const doc = await collection<InvoiceDocument>(db, "invoices").findOne({
+    _id: key,
+    ...orgFilter(actor),
+  });
+  if (!doc) throw new TRPCError({ code: "NOT_FOUND", message: "Invoice not found." });
+
+  if (doc.status !== "Draft") {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Only Draft invoices can be deleted. Mark as Cancelled instead to preserve financial records.",
+    });
+  }
+
+  await collection<InvoiceDocument>(db, "invoices").deleteOne({ _id: key });
+  return { success: true };
+}
+
+export async function invoiceMetrics(actor: User): Promise<{
+  currencies: Record<CurrencyCode, { totalInvoiced: number; totalPaid: number; totalOutstanding: number; totalOverdue: number }>;
+  counts: { draft: number; sent: number; paid: number; overdue: number; cancelled: number };
+}> {
+  assertPermission(actor, "clients.read");
+  const db = await requireMongoDb();
+
+  const invoices = await collection<InvoiceDocument>(db, "invoices")
+    .find({ ...orgFilter(actor) })
+    .toArray();
+
+  const today = new Date().toISOString().split("T")[0];
+
+  const defaultCurrencyStats = () => ({
+    totalInvoiced: 0,
+    totalPaid: 0,
+    totalOutstanding: 0,
+    totalOverdue: 0,
+  });
+
+  const currencies: Record<CurrencyCode, ReturnType<typeof defaultCurrencyStats>> = {
+    USD: defaultCurrencyStats(),
+    EUR: defaultCurrencyStats(),
+    GBP: defaultCurrencyStats(),
+    INR: defaultCurrencyStats(),
+  };
+
+  const counts = {
+    draft: 0,
+    sent: 0,
+    paid: 0,
+    overdue: 0,
+    cancelled: 0,
+  };
+
+  for (const inv of invoices) {
+    const curr = inv.currency || "USD";
+    if (!currencies[curr]) currencies[curr] = defaultCurrencyStats();
+
+    if (inv.status === "Draft") counts.draft++;
+    else if (inv.status === "Sent") {
+      counts.sent++;
+      currencies[curr].totalInvoiced += inv.total;
+      currencies[curr].totalOutstanding += inv.total;
+      if (inv.dueDate < today) {
+        currencies[curr].totalOverdue += inv.total;
+        counts.overdue++;
+      }
+    } else if (inv.status === "Paid") {
+      counts.paid++;
+      currencies[curr].totalInvoiced += inv.total;
+      currencies[curr].totalPaid += inv.total;
+    } else if (inv.status === "Overdue") {
+      counts.overdue++;
+      currencies[curr].totalInvoiced += inv.total;
+      currencies[curr].totalOutstanding += inv.total;
+      currencies[curr].totalOverdue += inv.total;
+    } else if (inv.status === "Cancelled") {
+      counts.cancelled++;
+    }
+  }
+
+  return { currencies, counts };
+}
