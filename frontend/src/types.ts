@@ -1,6 +1,6 @@
 export type ReportingPeriod = "this-week" | "this-month" | "last-month" | "this-quarter" | "custom";
 
-export type CurrencyCode = "USD" | "EUR" | "GBP";
+export type CurrencyCode = "USD" | "EUR" | "GBP" | "INR";
 export type ConsultantStatus = "On track" | "Watch" | "Over capacity";
 export type EmploymentStatus = "Active" | "On leave" | "Inactive";
 export type BillingClassification = "Billable" | "Non-billable";
@@ -24,7 +24,7 @@ export interface Consultant {
   employmentStatus: EmploymentStatus;
   weeklyCapacityHours: number;
   billingRate: number | null;
-  currency: "USD" | "EUR" | "GBP";
+  currency: CurrencyCode;
   startDate: string;
   assignedProjects?: string[];
   createdAt: string;
@@ -50,7 +50,7 @@ export interface ConsultantFormValues {
   employmentStatus: EmploymentStatus;
   weeklyCapacityHours: string;
   billingRate: string;
-  currency: "USD" | "EUR" | "GBP";
+  currency: CurrencyCode;
   startDate: string;
   assignedProjects: string;
 }
@@ -154,6 +154,8 @@ export interface Project {
   name: string;
   status: "Active" | "On hold" | "Closed";
   billingCurrency: CurrencyCode;
+  budgetCapHours?: number | null;
+  budgetCapAmount?: number | null;
   startDate?: string | null;
   endDate?: string | null;
 }
@@ -198,4 +200,81 @@ export type TimeEntrySortKey = "workDate" | "consultant" | "client" | "project" 
 export interface TimeEntryDateRange {
   from: string;
   to: string;
+}
+
+export type InvoiceStatus = "Draft" | "Sent" | "Paid" | "Overdue" | "Cancelled";
+
+export interface InvoiceItem {
+  id: string;
+  description: string;
+  hours?: number | null;
+  rate?: number | null;
+  amount: number;
+  timeEntryIds?: string[];
+}
+
+export interface Invoice {
+  id: string;
+  organizationId: string | null;
+  invoiceNumber: string;
+  clientId: string;
+  clientName?: string;
+  clientCode?: string;
+  projectId: string | null;
+  projectName?: string | null;
+  issueDate: string;
+  dueDate: string;
+  status: InvoiceStatus;
+  currency: CurrencyCode;
+  items: InvoiceItem[];
+  subtotal: number;
+  taxPercent: number;
+  taxAmount: number;
+  total: number;
+  notes: string | null;
+  paymentTerms: string | null;
+  paidAt: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ExpenseCategory = "Travel" | "Meals" | "Software" | "Equipment" | "Lodging" | "Other";
+export type ExpenseStatus = "Draft" | "Submitted" | "Approved" | "Rejected";
+
+export interface Expense {
+  id: string;
+  consultantId: string;
+  clientId: string;
+  projectId: string;
+  expenseDate: string;
+  category: ExpenseCategory;
+  description: string;
+  amount: number;
+  currency: CurrencyCode;
+  isBillable: boolean;
+  isReimbursable: boolean;
+  status: ExpenseStatus;
+  receiptUrl: string | null;
+  submittedAt: string | null;
+  reviewedAt: string | null;
+  reviewedBy: string | null;
+  rejectionReason: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ExpenseFormValues {
+  consultantId?: string;
+  clientId: string;
+  projectId: string;
+  expenseDate: string;
+  category: ExpenseCategory;
+  description: string;
+  amount: string;
+  currency: CurrencyCode;
+  isBillable: boolean;
+  isReimbursable: boolean;
+  receiptUrl?: string;
 }

@@ -13,11 +13,14 @@ import RevenueAnalytics from "./views/RevenueAnalytics";
 import ClientsProjects from "./views/ClientsProjects";
 import Alerts from "./views/Alerts";
 import Retainers from "./views/Retainers";
+import Invoices from "./views/Invoices";
+import Expenses from "./views/Expenses";
 import Reports from "./views/Reports";
 import Settings from "./views/Settings";
 import LandingPage from "./views/LandingPage";
 import { OnboardingPage } from "./views/OnboardingPage";
 import { PendingApprovalView } from "./views/PendingApprovalView";
+import PublicInfoPage from "./views/PublicInfoPage";
 import { trpc } from "@/lib/trpc";
 import type { BackendStatus } from "@/lib/backendService";
 import { AuthProvider, useAuth, type ClientPermission } from "@/contexts/AuthContext";
@@ -195,6 +198,12 @@ function Router({
       <Route path="/pending">
         {() => <PendingApprovalView />}
       </Route>
+      <Route path="/services/:slug?">
+        {(params) => <PublicInfoPage category="services" defaultSlug={params.slug} />}
+      </Route>
+      <Route path="/resources/:slug?">
+        {(params) => <PublicInfoPage category="resources" defaultSlug={params.slug} />}
+      </Route>
       <Route path="/">
         {() => {
           if (loading) {
@@ -323,6 +332,31 @@ function Router({
               onActivate={onActivateRetainer}
               onTerminate={onTerminateRetainer}
               onRetry={onRetry}
+            />
+          </ProtectedView>
+        )}
+      </Route>
+      <Route path="/invoices">
+        {() => (
+          <ProtectedView permission="clients.read">
+            <Invoices
+              period={period}
+              onPeriodChange={onPeriodChange}
+              clients={clients}
+              projects={projects}
+            />
+          </ProtectedView>
+        )}
+      </Route>
+      <Route path="/expenses">
+        {() => (
+          <ProtectedView permission="time.read">
+            <Expenses
+              period={period}
+              onPeriodChange={onPeriodChange}
+              consultants={consultants}
+              clients={clients}
+              projects={projects}
             />
           </ProtectedView>
         )}
@@ -484,12 +518,12 @@ function App() {
     await clientQuery.refetch();
   };
 
-  const handleCreateProject = async (data: { clientId: string; name: string; status: "Active" | "On hold" | "Closed"; billingCurrency: CurrencyCode; startDate?: string | null; endDate?: string | null }) => {
+  const handleCreateProject = async (data: { clientId: string; name: string; status: "Active" | "On hold" | "Closed"; billingCurrency: CurrencyCode; startDate?: string | null; endDate?: string | null; budgetCapHours?: number | null; budgetCapAmount?: number | null }) => {
     await projectCreate.mutateAsync(data);
     await projectQuery.refetch();
   };
 
-  const handleUpdateProject = async (id: string, data: { clientId: string; name: string; status: "Active" | "On hold" | "Closed"; billingCurrency: CurrencyCode; startDate?: string | null; endDate?: string | null }) => {
+  const handleUpdateProject = async (id: string, data: { clientId: string; name: string; status: "Active" | "On hold" | "Closed"; billingCurrency: CurrencyCode; startDate?: string | null; endDate?: string | null; budgetCapHours?: number | null; budgetCapAmount?: number | null }) => {
     await projectUpdate.mutateAsync({ id, data });
     await projectQuery.refetch();
   };

@@ -3,7 +3,7 @@ import { Download, FileSpreadsheet, Filter, Search } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { EmptyState, PageHeader, PanelHeader, StatusBadge } from "@/components/DashboardPrimitives";
 import { useAuth } from "@/contexts/AuthContext";
-import type { Client, Consultant, Project, ReportingPeriod } from "@/types";
+import type { Client, Consultant, CurrencyCode, Project, ReportingPeriod } from "@/types";
 import { availableWorkingHours, downloadCsv, formatCurrency, formatNumber, periodDateRange, utilizationFormula } from "@/lib/calculations";
 import { backendErrorMessage, type BackendStatus } from "@/lib/backendService";
 import { trpc } from "@/lib/trpc";
@@ -107,7 +107,7 @@ export default function Reports({ period, onPeriodChange, consultants, clients, 
     if (!matchesClient || !matchesSearch) return [];
     const revenue = Object.entries(metrics?.approvedEstimatedRevenueByCurrency ?? {})
       .filter((entry): entry is [string, number] => entry[1] != null)
-      .map(([currency, amount]) => `${currency} ${formatCurrency(amount, false, currency as "USD" | "EUR" | "GBP")}`)
+      .map(([currency, amount]) => `${currency} ${formatCurrency(amount, false, currency as CurrencyCode)}`)
       .join("; ");
     return [{ project: project.name, client: client?.name ?? "Unavailable", billableHours: metrics?.approvedBillableHours ?? 0, revenue: revenue || "—" }];
   }), [projects, projectMetricQueries, clients, selectedClient, normalizedQuery]);

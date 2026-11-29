@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { DollarSign, ShieldAlert, AlertCircle, Filter, Search } from "lucide-react";
+import { DollarSign, IndianRupee, ShieldAlert, AlertCircle, Filter, Search } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { EmptyState, KpiCard, PanelHeader } from "@/components/DashboardPrimitives";
 import { useAuth } from "@/contexts/AuthContext";
@@ -67,6 +67,7 @@ export default function RevenueAnalytics({
       USD: { estimatedRevenue: 0, billableHours: 0, count: 0 },
       EUR: { estimatedRevenue: 0, billableHours: 0, count: 0 },
       GBP: { estimatedRevenue: 0, billableHours: 0, count: 0 },
+      INR: { estimatedRevenue: 0, billableHours: 0, count: 0 },
     };
 
     billableEntries.forEach((entry) => {
@@ -195,6 +196,16 @@ export default function RevenueAnalytics({
             accent="navy"
           >
             <div className="kpi-footnote">{revenueByCurrency.GBP.count} billable time entries</div>
+          </KpiCard>
+
+          <KpiCard
+            label="INR Estimated Revenue"
+            value={formatCurrency(revenueByCurrency.INR.estimatedRevenue, true, "INR")}
+            detail={`${revenueByCurrency.INR.billableHours} billable hours in period`}
+            icon={<IndianRupee size={17} />}
+            accent="teal"
+          >
+            <div className="kpi-footnote">{revenueByCurrency.INR.count} billable time entries</div>
           </KpiCard>
         </section>
 

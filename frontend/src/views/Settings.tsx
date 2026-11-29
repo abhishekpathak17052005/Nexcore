@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { Shield, Sliders, Database, UserCheck, AlertCircle, Check, CheckCircle2, Building2, UserPlus, X, Clock, Sparkles, XCircle } from "lucide-react";
+import { Shield, Sliders, Database, UserCheck, AlertCircle, Check, CheckCircle2, Building2, UserPlus, X, Clock, Sparkles, XCircle, Pencil } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ProfileSecurityCard } from "@/components/settings/ProfileSecurityCard";
 import { PanelHeader, StatusBadge } from "@/components/DashboardPrimitives";
 import { useAuth } from "@/contexts/AuthContext";
 import { trpc, type RouterOutputs } from "@/lib/trpc";
-import type { Consultant, ReportingPeriod, UserRole } from "@/types";
+import type { Consultant, CurrencyCode, ReportingPeriod, UserRole } from "@/types";
 import { toast } from "sonner";
 
 interface SettingsProps {
@@ -61,6 +61,21 @@ export default function Settings({ period, onPeriodChange, consultants }: Settin
   const [rejectModalId, setRejectModalId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [requestsTab, setRequestsTab] = useState<"pending" | "history">("pending");
+
+  // Organization profile editing state
+  const [isEditingOrg, setIsEditingOrg] = useState(false);
+  const [orgEditName, setOrgEditName] = useState("");
+  const [orgEditDesc, setOrgEditDesc] = useState("");
+  const updateOrgMutation = trpc.organizations.update.useMutation({
+    onSuccess: () => {
+      toast.success("Organization profile updated.");
+      orgQuery.refetch();
+      setIsEditingOrg(false);
+    },
+    onError: (err) => {
+      toast.error(err.message || "Failed to update organization profile.");
+    },
+  });
 
   const [actionUserId, setActionUserId] = useState<string | null>(null);
   const [selectedNewRole, setSelectedNewRole] = useState<UserRole>("user");
@@ -258,6 +273,20 @@ export default function Settings({ period, onPeriodChange, consultants }: Settin
               </div>
 
               <div style={{ marginBottom: "14px" }}>
+                <label style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "6px" }}>Default Currency</label>
+                <select
+                  style={{ width: "100%", padding: "8px 12px", border: "1px solid #CBD5E0", borderRadius: 4 }}
+                  value={prefCurrency}
+                  onChange={(e) => setPrefCurrency(e.target.value as CurrencyCode)}
+                >
+                  <option value="USD">USD ($)</option>
+                  <option value="EUR">EUR (€)</option>
+                  <option value="GBP">GBP (£)</option>
+                  <option value="INR">INR (₹)</option>
+                </select>
+              </div>
+
+              <div style={{ marginBottom: "14px" }}>
                 <label style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "6px" }}>Target Utilization Threshold (%)</label>
                 <input
                   type="number"
@@ -282,32 +311,115 @@ export default function Settings({ period, onPeriodChange, consultants }: Settin
 
           {/* Organization Info */}
           <article className="panel settings-card">
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "16px" }}>
-              <Building2 size={20} color="#2B6CB0" />
-              <h2 style={{ fontSize: "18px", fontWeight: 700, margin: 0 }}>Organization</h2>
-            </div>
-
-            <div style={{ display: "flex", flexDirection: "column", gap: "12px", fontSize: "14px" }}>
-              <div>
-                <span style={{ color: "#718096", display: "block", fontSize: "12px" }}>Organization Name</span>
-                <strong>{orgQuery.data?.name || "Organization unavailable"}</strong>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "16px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                <Building2 size={20} color="#2B6CB0" />
+                <h2 style={{ fontSize: "18px", fontWeight: 700, margin: 0 }}>Organization</h2>
               </div>
-              <div>
-                <span style={{ color: "#718096", display: "block", fontSize: "12px" }}>Organization ID</span>
-                <code style={{ fontSize: "12px" }}>{orgQuery.data?.slug || "—"}</code>
-              </div>
-              {isAdmin && (
-                <div style={{ marginTop: "8px", padding: "10px", background: "#EBF8FF", borderRadius: "6px", border: "1px solid #BEE3F8" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "6px", color: "#2B6CB0", fontSize: "12px", fontWeight: 600 }}>
-                    <Shield size={14} />
-                    <span>Administrator Access</span>
-                  </div>
-                  <p style={{ margin: "4px 0 0", fontSize: "11px", color: "#2C5282" }}>
-                    You have full administrative privileges for user management and organization settings.
-                  </p>
-                </div>
+              {isAdmin && !isEditingOrg && orgQuery.data && (
+                <button
+                  type="button"
+                  className="button button-quiet"
+                  style={{ display: "inline-flex", alignItems: "center", gap: "5px", padding: "4px 10px", fontSize: "12px", fontWeight: 600 }}
+                  onClick={() => {
+                    setOrgEditName(orgQuery.data?.name ?? "");
+                    setOrgEditDesc(orgQuery.data?.description ?? "");
+                    setIsEditingOrg(true);
+                  }}
+                >
+                  <Pencil size={13} />
+                  Edit Details
+                </button>
               )}
             </div>
+
+            {isEditingOrg ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!orgEditName.trim()) {
+                    toast.error("Organization name is required.");
+                    return;
+                  }
+                  updateOrgMutation.mutate({
+                    name: orgEditName.trim(),
+                    description: orgEditDesc.trim() || null,
+                  });
+                }}
+                style={{ display: "flex", flexDirection: "column", gap: "14px" }}
+              >
+                <div className="form-field">
+                  <label style={{ fontSize: "12px", fontWeight: 700 }}>Organization Legal Name</label>
+                  <input
+                    type="text"
+                    value={orgEditName}
+                    onChange={(e) => setOrgEditName(e.target.value)}
+                    required
+                    style={{ width: "100%", padding: "8px 12px", borderRadius: "8px", border: "1px solid #CBD5E1", fontSize: "13.5px" }}
+                    placeholder="Company or Practice Name"
+                  />
+                </div>
+                <div className="form-field">
+                  <label style={{ fontSize: "12px", fontWeight: 700 }}>Practice Description / Mission</label>
+                  <textarea
+                    value={orgEditDesc}
+                    onChange={(e) => setOrgEditDesc(e.target.value)}
+                    rows={3}
+                    style={{ width: "100%", padding: "8px 12px", borderRadius: "8px", border: "1px solid #CBD5E1", fontSize: "13px" }}
+                    placeholder="Brief overview of practices, client sectors, or delivery locations"
+                  />
+                </div>
+                <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end", marginTop: "4px" }}>
+                  <button
+                    type="button"
+                    className="button button-quiet"
+                    style={{ padding: "6px 14px", fontSize: "12.5px" }}
+                    onClick={() => setIsEditingOrg(false)}
+                    disabled={updateOrgMutation.isPending}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="button button-primary"
+                    style={{ padding: "6px 16px", fontSize: "12.5px" }}
+                    disabled={updateOrgMutation.isPending}
+                  >
+                    {updateOrgMutation.isPending ? "Saving..." : "Save Changes"}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: "12px", fontSize: "14px" }}>
+                <div>
+                  <span style={{ color: "#718096", display: "block", fontSize: "12px" }}>Organization Name</span>
+                  <strong>{orgQuery.data?.name || "Organization unavailable"}</strong>
+                </div>
+                <div>
+                  <span style={{ color: "#718096", display: "block", fontSize: "12px" }}>Organization ID / Slug</span>
+                  <code style={{ fontSize: "12px" }}>{orgQuery.data?.slug || "—"}</code>
+                </div>
+                {orgQuery.data?.description && (
+                  <div>
+                    <span style={{ color: "#718096", display: "block", fontSize: "12px" }}>Description</span>
+                    <p style={{ margin: "4px 0 0", fontSize: "12.5px", color: "#4A5568", lineHeight: 1.5 }}>
+                      {orgQuery.data.description}
+                    </p>
+                  </div>
+                )}
+                {isAdmin && (
+                  <div style={{ marginTop: "8px", padding: "10px", background: "#EBF8FF", borderRadius: "6px", border: "1px solid #BEE3F8" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px", color: "#2B6CB0", fontSize: "12px", fontWeight: 600 }}>
+                      <Shield size={14} />
+                      <span>Administrator Access</span>
+                    </div>
+                    <p style={{ margin: "4px 0 0", fontSize: "11px", color: "#2C5282" }}>
+                      You have full administrative privileges for user management and organization settings.
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
           </article>
         </div>
 
