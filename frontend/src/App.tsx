@@ -23,7 +23,7 @@ import { PendingApprovalView } from "./views/PendingApprovalView";
 import PublicInfoPage from "./views/PublicInfoPage";
 import { trpc } from "@/lib/trpc";
 import type { BackendStatus } from "@/lib/backendService";
-import { AuthProvider, useAuth, type ClientPermission } from "@/contexts/AuthContext";
+import { AuthProvider, useAuth, type ClientPermission, type ClientRole } from "@/contexts/AuthContext";
 import { Loader2, Lock, ShieldAlert } from "lucide-react";
 import type {
   ReportingPeriod,
@@ -67,9 +67,11 @@ interface RouterProps {
 
 function ProtectedView({
   permission,
+  disallowRoles,
   children,
 }: {
   permission?: ClientPermission;
+  disallowRoles?: ClientRole[];
   children: React.ReactNode;
 }) {
   const { user, loading, can } = useAuth();
@@ -112,7 +114,7 @@ function ProtectedView({
     return <OnboardingPage />;
   }
 
-  if (permission && !can(permission)) {
+  if ((permission && !can(permission)) || (disallowRoles && disallowRoles.includes(user.role))) {
     return (
       <div style={{ padding: "60px 24px", textAlign: "center", maxWidth: "560px", margin: "40px auto" }}>
         <div style={{ width: "52px", height: "52px", borderRadius: "14px", background: "rgba(239, 68, 68, 0.12)", color: "#EF4444", display: "grid", placeItems: "center", margin: "0 auto 16px" }}>
@@ -238,7 +240,7 @@ function Router({
       </Route>
       <Route path="/consultants">
         {() => (
-          <ProtectedView permission="consultants.read">
+          <ProtectedView permission="consultants.read" disallowRoles={["consultant"]}>
             <Consultants
               period={period}
               onPeriodChange={onPeriodChange}
@@ -363,7 +365,7 @@ function Router({
       </Route>
       <Route path="/reports">
         {() => (
-          <ProtectedView permission="time.read">
+          <ProtectedView permission="time.read" disallowRoles={["consultant"]}>
             <Reports
               period={period}
               onPeriodChange={onPeriodChange}
@@ -406,6 +408,7 @@ function App() {
   const consultantQuery = trpc.consultants.list.useQuery(undefined, { enabled: isAuthenticated, retry: false });
   const clientQuery = trpc.clients.list.useQuery(undefined, { enabled: isAuthenticated && !isConsultant, retry: false });
   const projectQuery = trpc.projects.list.useQuery(undefined, { enabled: isAuthenticated && !isConsultant, retry: false });
+  const workOptionsQuery = trpc.timeEntries.workOptions.useQuery(undefined, { enabled: isAuthenticated && isConsultant, retry: false });
   const timeEntryQuery = trpc.timeEntries.list.useQuery({ page: 1, pageSize: 100 }, { enabled: isAuthenticated, retry: false });
   const additionalTimeEntryPages = trpc.useQueries((queries) => {
     const pageCount = Math.ceil((timeEntryQuery.data?.total ?? 0) / 100);
@@ -442,7 +445,7 @@ function App() {
     if (!isAuthenticated) return;
     await Promise.all([
       consultantQuery.refetch(),
-      !isConsultant ? clientQuery.refetch() : Promise.resolve(),
+      !isConsultant ? clientQuery.refetch() : workOptionsQuery.refetch(),
       !isConsultant ? projectQuery.refetch() : Promise.resolve(),
       timeEntryQuery.refetch(),
       !isConsultant ? retainerQuery.refetch() : Promise.resolve(),
@@ -485,8 +488,8 @@ function App() {
   };
 
   const consultants = backendStatus.ready ? (consultantQuery.data ?? []) : [];
-  const clients = backendStatus.ready ? (clientQuery.data ?? []) : [];
-  const projects = backendStatus.ready ? (projectQuery.data ?? []) : [];
+  const clients = backendStatus.ready ? (isConsultant ? (workOptionsQuery.data?.clients ?? []) : (clientQuery.data ?? [])) : [];
+  const projects = backendStatus.ready ? (isConsultant ? (workOptionsQuery.data?.projects ?? []) : (projectQuery.data ?? [])) : [];
   const timeEntries = backendStatus.ready ? [
     ...(timeEntryQuery.data?.items ?? []),
     ...additionalTimeEntryPages.flatMap((page) => page.data?.items ?? []),

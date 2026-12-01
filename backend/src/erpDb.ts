@@ -1112,3 +1112,42 @@ export async function getOperationalAlerts(actor: User): Promise<OperationalAler
 
   return alerts;
 }
+
+export async function listWorkOptions(actor: User) {
+  const db = await requireMongoDb();
+  const [clients, projects] = await Promise.all([
+    collection<ClientDocument>(db, "clients")
+      .find({ ...orgFilter(actor), status: "Active" })
+      .sort({ name: 1 })
+      .toArray(),
+    collection<ProjectDocument>(db, "projects")
+      .find({ ...orgFilter(actor), status: { $ne: "Closed" } })
+      .sort({ name: 1 })
+      .toArray(),
+  ]);
+
+  return {
+    clients: clients.map((c) => ({
+      id: id(c._id),
+      clientCode: c.clientCode,
+      name: c.name,
+      status: c.status,
+      defaultCurrency: c.defaultCurrency,
+      createdAt: date(c.createdAt) ?? "",
+      updatedAt: date(c.updatedAt) ?? "",
+    })),
+    projects: projects.map((p) => ({
+      id: id(p._id),
+      clientId: id(p.clientId),
+      name: p.name,
+      status: p.status,
+      billingCurrency: p.billingCurrency,
+      budgetCapHours: null,
+      budgetCapAmount: null,
+      startDate: p.startDate,
+      endDate: p.endDate,
+      createdAt: date(p.createdAt) ?? "",
+      updatedAt: date(p.updatedAt) ?? "",
+    })),
+  };
+}

@@ -241,4 +241,32 @@ describe("New Features Integration: Invoicing, Budget Caps, Alerts, Expenses, Co
     });
     expect(replyApprovals).toContain("Approvals");
   });
+
+  // 7. Consultant Work Options & Scoped Personal Assistant
+  it("Consultant Portal Scoping: provides active project options without budget caps and scopes AI assistant", async () => {
+    const options = await consultantCaller.timeEntries.workOptions();
+    const matchedClient = options.clients.find((c) => c.id === testClient.id);
+    const matchedProject = options.projects.find((p) => p.id === testProject.id);
+
+    expect(matchedClient).toBeDefined();
+    expect(matchedProject).toBeDefined();
+    expect(matchedProject?.budgetCapHours).toBeNull();
+    expect(matchedProject?.budgetCapAmount).toBeNull();
+
+    // Financial client/project lists remain forbidden
+    await expect(consultantCaller.clients.list()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(consultantCaller.projects.list()).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    // AI Assistant scopes to personal summary instead of org budget governance
+    const budgetProbe = await consultantCaller.ai.chat({
+      messages: [{ role: "user", content: "Are any projects exceeding their budget cap?" }],
+    });
+    expect(budgetProbe).toContain("Personal Assistant");
+    expect(budgetProbe).not.toContain("Core Ledger Modernization");
+
+    const expenseProbe = await consultantCaller.ai.chat({
+      messages: [{ role: "user", content: "Check my submitted expenses" }],
+    });
+    expect(expenseProbe).toContain("My Expense Claims");
+  });
 });

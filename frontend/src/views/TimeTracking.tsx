@@ -33,8 +33,8 @@ export default function TimeTracking({ view = "timesheets", period, onPeriodChan
   const { can, user } = useAuth();
   const historyClients = useMemo(() => [...new Map(records.flatMap((entry) => entry.clientReference ? [[entry.clientReference.id, entry.clientReference] as const] : [])).values()], [records]);
   const historyProjects = useMemo(() => [...new Map(records.flatMap((entry) => entry.projectReference ? [[entry.projectReference.id, entry.projectReference] as const] : [])).values()], [records]);
-  const clients: Client[] = can("clients.read") ? directoryClients : historyClients;
-  const projects: Project[] = can("projects.read") ? directoryProjects : historyProjects;
+  const clients: Client[] = useMemo(() => can("clients.read") ? directoryClients : [...new Map([...directoryClients, ...historyClients].map((c) => [c.id, c])).values()], [can, directoryClients, historyClients]);
+  const projects: Project[] = useMemo(() => can("projects.read") ? directoryProjects : [...new Map([...directoryProjects, ...historyProjects].map((p) => [p.id, p])).values()], [can, directoryProjects, historyProjects]);
   const [query, setQuery] = useState("");
   const [consultantId, setConsultantId] = useState("");
   const [clientId, setClientId] = useState("");

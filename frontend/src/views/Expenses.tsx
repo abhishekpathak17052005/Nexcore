@@ -97,15 +97,17 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
 
   const openAddModal = () => {
     setEditingExpense(null);
+    const defaultClient = clients[0];
+    const defaultProject = projects.find((p) => p.clientId === defaultClient?.id);
     setForm({
       consultantId: user?.consultantId ?? consultants[0]?.id ?? "",
-      clientId: clients[0]?.id ?? "",
-      projectId: projects[0]?.id ?? "",
+      clientId: defaultClient?.id ?? "",
+      projectId: defaultProject?.id ?? "",
       expenseDate: new Date().toISOString().slice(0, 10),
       category: "Travel",
       description: "",
       amount: "",
-      currency: clients[0]?.defaultCurrency ?? "USD",
+      currency: defaultClient?.defaultCurrency ?? "USD",
       isBillable: true,
       isReimbursable: true,
       receiptUrl: "",
@@ -538,9 +540,11 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
                       value={form.clientId}
                       onChange={(e) => {
                         const cl = clients.find((c) => c.id === e.target.value);
+                        const firstProject = projects.find((p) => p.clientId === e.target.value);
                         setForm({
                           ...form,
                           clientId: e.target.value,
+                          projectId: firstProject?.id ?? "",
                           currency: cl?.defaultCurrency ?? form.currency,
                         });
                       }}

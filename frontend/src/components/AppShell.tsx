@@ -3,28 +3,36 @@ import { Link, useLocation } from "wouter";
 import { Bell, BriefcaseBusiness, Building2, CalendarClock, ChevronDown, ChevronLeft, ChevronRight, CreditCard, FileBarChart2, FileText, Gauge, LayoutDashboard, LogOut, Menu, Settings, Sparkles, Timer, UsersRound, WalletCards, X } from "lucide-react";
 import type { ReportingPeriod } from "@/types";
 import { periodLabel } from "@/lib/calculations";
-import { useAuth, type ClientPermission } from "@/contexts/AuthContext";
+import { useAuth, type ClientPermission, type ClientRole } from "@/contexts/AuthContext";
 import { trpc } from "@/lib/trpc";
 import { NotificationCenter } from "./NotificationCenter";
 import { AIChatBox, type Message } from "./AIChatBox";
 
-const primaryNav = [
+interface NavEntry {
+  label: string;
+  href: string;
+  icon: typeof LayoutDashboard;
+  permission?: ClientPermission;
+  disallowRoles?: ClientRole[];
+}
+
+const primaryNav: NavEntry[] = [
   { label: "Overview", href: "/", icon: LayoutDashboard },
-  { label: "Consultants", href: "/consultants", icon: UsersRound, permission: "consultants.read" as ClientPermission },
-  { label: "Timesheets", href: "/time-tracking", icon: Timer, permission: "time.read" as ClientPermission },
-  { label: "Approvals", href: "/approvals", icon: CalendarClock, permission: "time.approve" as ClientPermission },
-  { label: "Utilization", href: "/utilization", icon: Gauge, permission: "metrics.utilization" as ClientPermission },
-  { label: "Revenue Analytics", href: "/revenue", icon: FileBarChart2, permission: "metrics.financial" as ClientPermission },
+  { label: "Consultants", href: "/consultants", icon: UsersRound, permission: "consultants.read", disallowRoles: ["consultant"] },
+  { label: "Timesheets", href: "/time-tracking", icon: Timer, permission: "time.read" },
+  { label: "Approvals", href: "/approvals", icon: CalendarClock, permission: "time.approve" },
+  { label: "Utilization", href: "/utilization", icon: Gauge, permission: "metrics.utilization" },
+  { label: "Revenue Analytics", href: "/revenue", icon: FileBarChart2, permission: "metrics.financial" },
 ];
 
-const workspaceNav = [
-  { label: "Clients", href: "/clients", icon: Building2, permission: "clients.read" as ClientPermission },
-  { label: "Projects", href: "/projects", icon: Building2, permission: "projects.read" as ClientPermission },
-  { label: "Expenses", href: "/expenses", icon: CreditCard, permission: "time.read" as ClientPermission },
-  { label: "Retainers", href: "/retainers", icon: WalletCards, permission: "clients.read" as ClientPermission },
-  { label: "Invoices", href: "/invoices", icon: FileText, permission: "clients.read" as ClientPermission },
-  { label: "Alerts", href: "/alerts", icon: Bell, permission: "clients.read" as ClientPermission },
-  { label: "Reports", href: "/reports", icon: BriefcaseBusiness, permission: "time.read" as ClientPermission },
+const workspaceNav: NavEntry[] = [
+  { label: "Clients", href: "/clients", icon: Building2, permission: "clients.read" },
+  { label: "Projects", href: "/projects", icon: Building2, permission: "projects.read" },
+  { label: "Expenses", href: "/expenses", icon: CreditCard, permission: "time.read" },
+  { label: "Retainers", href: "/retainers", icon: WalletCards, permission: "clients.read" },
+  { label: "Invoices", href: "/invoices", icon: FileText, permission: "clients.read" },
+  { label: "Alerts", href: "/alerts", icon: Bell, permission: "clients.read" },
+  { label: "Reports", href: "/reports", icon: BriefcaseBusiness, permission: "time.read", disallowRoles: ["consultant"] },
   { label: "My Profile", href: "/settings", icon: Settings },
 ];
 
@@ -48,13 +56,16 @@ export function AppShell({ children, period, onPeriodChange, alertCount = 0 }: A
   const [onlineUserCount, setOnlineUserCount] = useState<number | null>(null);
   const [presenceUnavailable, setPresenceUnavailable] = useState(false);
 
+  const isConsultant = user?.role === "consultant";
   const [aiCopilotOpen, setAiCopilotOpen] = useState(false);
-  const [aiMessages, setAiMessages] = useState<Message[]>([
-    {
-      role: "assistant",
-      content: "👋 Welcome to **NEXCORE Practice Copilot**!\n\nI analyze your live organization data to provide instant guidance on:\n- **Practice Utilization** (billable vs non-billable hours & capacity)\n- **Project Budget Caps** (monitoring burn rate & overage alerts)\n- **Timesheet Approvals** (backlog alerts & governance compliance)\n- **Expenses & Invoicing** (reimbursements & billing status)\n\nAsk any question or click a suggested prompt below!",
-    },
-  ]);
+  const [aiMessages, setAiMessages] = useState<Message[]>([]);
+
+  useEffect(() => {
+    const welcomeContent = isConsultant
+      ? "👋 Welcome to **NEXCORE Personal Assistant**!\n\nI can help you quickly check your own activity:\n- **My Utilization** (your approved billable & non-billable hours)\n- **My Timesheets** (drafts and pending supervisor review)\n- **My Expenses** (submitted claims & reimbursements)\n\nAsk a question or tap a suggested prompt below!"
+      : "👋 Welcome to **NEXCORE Practice Copilot**!\n\nI analyze your live organization data to provide instant guidance on:\n- **Practice Utilization** (billable vs non-billable hours & capacity)\n- **Project Budget Caps** (monitoring burn rate & overage alerts)\n- **Timesheet Approvals** (backlog alerts & governance compliance)\n- **Expenses & Invoicing** (reimbursements & billing status)\n\nAsk any question or click a suggested prompt below!";
+    setAiMessages([{ role: "assistant", content: welcomeContent }]);
+  }, [isConsultant]);
   const aiChatMutation = trpc.ai.chat.useMutation();
 
   const handleSendAiMessage = async (content: string) => {
@@ -112,8 +123,8 @@ export function AppShell({ children, period, onPeriodChange, alertCount = 0 }: A
     };
   }, [location]);
 
-  const visiblePrimaryNav = primaryNav.filter((item) => !item.permission || can(item.permission));
-  const visibleWorkspaceNav = workspaceNav.filter((item) => !item.permission || can(item.permission));
+  const visiblePrimaryNav = primaryNav.filter((item) => (!item.permission || can(item.permission)) && (!item.disallowRoles || !user || !item.disallowRoles.includes(user.role)));
+  const visibleWorkspaceNav = workspaceNav.filter((item) => (!item.permission || can(item.permission)) && (!item.disallowRoles || !user || !item.disallowRoles.includes(user.role)));
   const currentPage = [...primaryNav, ...workspaceNav].find((item) => item.href === location)?.label ?? "Overview";
   const closeMobile = () => setMobileOpen(false);
 
@@ -244,7 +255,7 @@ export function AppShell({ children, period, onPeriodChange, alertCount = 0 }: A
           title="Open AI Practice Copilot"
         >
           <Sparkles size={16} color="#A7F3D0" />
-          <span>AI Practice Copilot</span>
+          <span>{isConsultant ? "My Assistant" : "AI Practice Copilot"}</span>
         </button>
 
         {/* AI Practice Copilot Drawer */}
@@ -298,10 +309,10 @@ export function AppShell({ children, period, onPeriodChange, alertCount = 0 }: A
                   </div>
                   <div>
                     <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 700, color: "#0F172A" }}>
-                      NEXCORE Practice Copilot
+                      {isConsultant ? "NEXCORE Personal Assistant" : "NEXCORE Practice Copilot"}
                     </h3>
                     <span style={{ fontSize: "11px", color: "#059669", fontWeight: 600 }}>
-                      Live Practice Intelligence Engine
+                      {isConsultant ? "Personal Hours & Claims Assistant" : "Live Practice Intelligence Engine"}
                     </span>
                   </div>
                 </div>
@@ -322,12 +333,21 @@ export function AppShell({ children, period, onPeriodChange, alertCount = 0 }: A
                   onSendMessage={handleSendAiMessage}
                   isLoading={aiChatMutation.isPending}
                   height="100%"
-                  suggestedPrompts={[
-                    "What is our current utilization?",
-                    "Are any projects exceeding their budget cap?",
-                    "Check timesheet approval queue",
-                    "Summarize unbilled billable hours",
-                  ]}
+                  suggestedPrompts={
+                    isConsultant
+                      ? [
+                          "How is my utilization tracking?",
+                          "Check my pending timesheets",
+                          "Check my submitted expenses",
+                          "How many billable hours are approved?",
+                        ]
+                      : [
+                          "What is our current utilization?",
+                          "Are any projects exceeding their budget cap?",
+                          "Check timesheet approval queue",
+                          "Summarize unbilled billable hours",
+                        ]
+                  }
                 />
               </div>
             </div>

@@ -997,6 +997,7 @@ export const appRouter = router({
         })
       )
       .mutation(({ ctx, input }) => erp.saveWeeklyTimeEntries(input, ctx.user)),
+    workOptions: permissionProcedure("time.read").query(({ ctx }) => erp.listWorkOptions(ctx.user)),
     metrics: permissionProcedure("metrics.utilization").input(z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), consultantId: z.string().optional(), clientId: z.string().optional(), projectId: z.string().optional() }).default({})).query(({ ctx, input }) => erp.timeEntryMetrics(input, ctx.user)),
   }),
   retainers: router({
@@ -1116,10 +1117,12 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ ctx, input }) => {
-        const [metrics, alerts, budgetSummaries, consultants] = await Promise.all([
+        const isConsultant = ctx.user.role === "consultant";
+        const [metrics, expenseMetrics, alerts, budgetSummaries, consultants] = await Promise.all([
           erp.timeEntryMetrics({}, ctx.user).catch(() => null),
-          erp.getOperationalAlerts(ctx.user).catch(() => []),
-          erp.listProjectBudgetSummaries(ctx.user).catch(() => []),
+          expenseDb.getExpenseMetrics(ctx.user).catch(() => null),
+          isConsultant ? Promise.resolve([]) : erp.getOperationalAlerts(ctx.user).catch(() => []),
+          isConsultant ? Promise.resolve([]) : erp.listProjectBudgetSummaries(ctx.user).catch(() => []),
           erp.listConsultants(ctx.user).catch(() => []),
         ]);
 
@@ -1128,7 +1131,17 @@ export const appRouter = router({
         // 1. Attempt LLM invocation if credentials exist
         try {
           const { invokeLLM } = await import("./_core/llm");
-          const systemPrompt = `You are NEXCORE Practice Copilot, an AI operations specialist for a professional consulting services firm.
+          const systemPrompt = isConsultant
+            ? `You are NEXCORE Assistant, a helpful personal productivity assistant for consultant ${ctx.user.name ?? "team member"}.
+Only discuss this consultant's own personal hours, utilization, timesheets, and expenses. Never expose organization-wide financials, project budget caps, or other consultants' records.
+Personal Context:
+- Approved Billable Hours: ${metrics?.approvedBillableHours ?? 0}
+- Approved Non-Billable Hours: ${metrics?.approvedNonBillableHours ?? 0}
+- Pending Timesheets Awaiting Supervisor Review: ${metrics?.pendingApproval ?? 0}
+- Personal Expense Claims: ${expenseMetrics?.totalCount ?? 0} (${expenseMetrics?.pendingReview ?? 0} pending review)
+
+Provide concise, helpful guidance using markdown lists.`
+            : `You are NEXCORE Practice Copilot, an AI operations specialist for a professional consulting services firm.
 Current Organization Context:
 - Active Consultants: ${consultants.filter(c => c.employmentStatus === "Active").length}
 - Approved Billable Hours: ${metrics?.approvedBillableHours ?? 0}
@@ -1156,6 +1169,22 @@ Provide precise, professional, actionable, and executive-ready consulting practi
         }
 
         // 2. Intelligent Deterministic Fallback Engine
+        if (isConsultant) {
+          if (lastUserMessage.includes("utilization") || lastUserMessage.includes("billable") || lastUserMessage.includes("hour")) {
+            return `### 📊 My Utilization Summary\n\n- **Approved Billable Hours:** ${metrics?.approvedBillableHours ?? 0} hrs\n- **Approved Non-Billable Hours:** ${metrics?.approvedNonBillableHours ?? 0} hrs\n- **Awaiting Supervisor Approval:** ${metrics?.pendingApproval ?? 0} entries\n\n*Tip:* Open **Utilization** or **Timesheets** to view your weekly breakdown.`;
+          }
+
+          if (lastUserMessage.includes("expense") || lastUserMessage.includes("claim") || lastUserMessage.includes("reimburs")) {
+            return `### 💳 My Expense Claims\n\n- **Total Submitted/Logged Claims:** ${expenseMetrics?.totalCount ?? 0}\n- **Pending Supervisor Review:** ${expenseMetrics?.pendingReview ?? 0}\n- **Approved Reimbursable Total:** $${(expenseMetrics?.reimbursableTotal ?? 0).toFixed(2)}\n\n*Tip:* You can record new expenses and attach receipts on the **Expenses** page.`;
+          }
+
+          if (lastUserMessage.includes("timesheet") || lastUserMessage.includes("draft") || lastUserMessage.includes("pending") || lastUserMessage.includes("approval")) {
+            return `### ⏱️ My Timesheet Status\n\n- **Submitted Entries Awaiting Review:** ${metrics?.pendingApproval ?? 0}\n\nOpen **Timesheets** to complete any Draft hours in your Weekly Grid and submit them for supervisor approval.`;
+          }
+
+          return `Hello ${ctx.user.name ?? "there"}! I am your **NEXCORE Personal Assistant**.\n\nI can help you check:\n- **My Utilization & Hours**: View approved billable and non-billable hours.\n- **My Timesheets**: Check submitted entries awaiting review.\n- **My Expenses**: Track reimbursable claims and approval status.\n\nWhat would you like to check?`;
+        }
+
         if (lastUserMessage.includes("utilization") || lastUserMessage.includes("billable")) {
           return `### 📊 Practice Utilization Intelligence\n\n- **Approved Billable Hours:** ${metrics?.approvedBillableHours ?? 0} hrs\n- **Non-Billable Hours:** ${metrics?.approvedNonBillableHours ?? 0} hrs\n- **Active Practitioners:** ${consultants.filter(c => c.employmentStatus === "Active").length}\n\n*Guidance:* Check the **Utilization** dashboard for consultant heatmaps and capacity distribution.`;
         }
