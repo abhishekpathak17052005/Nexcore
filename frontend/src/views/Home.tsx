@@ -1,10 +1,10 @@
 import { useMemo, useState, type CSSProperties } from "react";
 import { Link } from "wouter";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { AlertTriangle, Clock3, RefreshCw, Timer, UsersRound, WalletCards, ArrowRight, CheckCircle2 } from "lucide-react";
+import { AlertTriangle, Clock3, RefreshCw, Timer, UserCheck, UsersRound, WalletCards, ArrowRight, CheckCircle2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { BackendState } from "@/components/BackendState";
-import { EmptyState, KpiCard, PageHeader, PanelHeader } from "@/components/DashboardPrimitives";
+import { DataTable, EmptyState, KpiCard, PageHeader, PanelHeader, StatusBadge } from "@/components/DashboardPrimitives";
 import { useAuth } from "@/contexts/AuthContext";
 import { availableWorkingHours, formatCurrency, formatNumber, periodDateRange, utilizationFormula } from "@/lib/calculations";
 import { trpc } from "@/lib/trpc";
@@ -31,6 +31,7 @@ export default function Home({ period, onPeriodChange, consultants, backendStatu
   const canViewMetrics = can("metrics.utilization");
   const canViewFinancials = can("metrics.financial");
   const canViewRetainers = can("clients.read");
+  const isAdmin = user?.role === "admin";
   const activeConsultants = useMemo(
     () => consultants.filter((consultant) => consultant.employmentStatus === "Active"),
     [consultants],
@@ -68,6 +69,11 @@ export default function Home({ period, onPeriodChange, consultants, backendStatu
   const personalEntriesQuery = trpc.timeEntries.list.useQuery({ page: 1, pageSize: 100 }, {
     enabled: user?.role === "consultant",
     retry: false,
+  });
+  const organizationAttendanceQuery = trpc.attendance.organizationStatus.useQuery(undefined, {
+    enabled: isAdmin,
+    retry: false,
+    refetchInterval: 15000,
   });
 
   const metricError = metricsQuery.error ?? draftEntriesQuery.error ??
@@ -107,6 +113,7 @@ export default function Home({ period, onPeriodChange, consultants, backendStatu
         ...additionalDraftQueries.map((query) => query.refetch()),
         ...consultantMetricQueries.map((query) => query.refetch()),
         ...(canViewRetainers ? [operationalAlertsQuery.refetch()] : []),
+        ...(isAdmin ? [organizationAttendanceQuery.refetch()] : []),
       ]);
     } finally {
       setRefreshing(false);
@@ -166,6 +173,14 @@ export default function Home({ period, onPeriodChange, consultants, backendStatu
                 <div className="kpi-footnote">Excluded from billable utilization</div>
               </KpiCard>
             </section>
+
+            {isAdmin && (
+              <TeamAttendancePanel
+                rows={organizationAttendanceQuery.data ?? []}
+                loading={organizationAttendanceQuery.isLoading}
+                error={organizationAttendanceQuery.error}
+              />
+            )}
             <section className="overview-analytics-grid" aria-label="Dashboard analytics">
               <article className="panel chart-panel overview-chart-panel">
                 <PanelHeader eyebrow="Approved time" title="Billable vs non-billable hours" detail="Hours approved in the selected period" />
@@ -331,12 +346,106 @@ function OperationSummary({ count, unit, empty }: { count: number; unit: string;
   return <div className="overview-operation-summary"><strong>{formatNumber(count)}</strong><span>{unit}</span>{count === 0 && <small>{empty}</small>}</div>;
 }
 
-function InlineLoading() {
-  return <div className="overview-inline-state" role="status">Loading alerts…</div>;
+function InlineLoading({ message = "Loading alerts…" }: { message?: string }) {
+  return <div className="overview-inline-state" role="status">{message}</div>;
 }
 
 function InlineError({ message }: { message: string }) {
   return <div className="overview-inline-error" role="alert">{message}</div>;
+}
+
+interface OrganizationAttendanceRow {
+  userId: string;
+  name: string | null;
+  email: string | null;
+  role: "admin" | "manager" | "finance" | "consultant" | "user";
+  status: "active" | "disabled";
+  consultantId: string | null;
+  isSignedIn: boolean;
+  isOnline: boolean;
+  lastSeenAt: string | null;
+  signInAt: string | null;
+  todayMinutes: number;
+  billableHours: number;
+  approvedBillableHours: number;
+}
+
+function formatDurationMinutes(minutes: number) {
+  if (minutes <= 0) return "0m";
+  const hours = Math.floor(minutes / 60);
+  const mins = minutes % 60;
+  return hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
+}
+
+function formatClockIn(iso: string | null) {
+  if (!iso) return "—";
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return "—";
+  return parsed.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function TeamAttendancePanel({ rows, loading, error }: { rows: OrganizationAttendanceRow[]; loading: boolean; error: unknown }) {
+  const signedInCount = rows.filter((row) => row.isSignedIn).length;
+  const onlineOnlyCount = rows.filter((row) => !row.isSignedIn && row.isOnline).length;
+  const summary = `${signedInCount} working${onlineOnlyCount > 0 ? ` · ${onlineOnlyCount} online` : ""} · ${rows.length} team members`;
+
+  return (
+    <section className="panel" aria-label="Live team attendance">
+      <PanelHeader
+        eyebrow="Live attendance"
+        title="Team working status"
+        detail={loading ? "Checking active sessions…" : summary}
+        action={
+          <span className="status-badge tone-success">
+            <UserCheck size={12} /> {signedInCount} working now
+          </span>
+        }
+      />
+      {loading ? (
+        <InlineLoading message="Loading team attendance…" />
+      ) : error ? (
+        <InlineError message="Team attendance status could not be loaded." />
+      ) : rows.length === 0 ? (
+        <EmptyState title="No active team accounts" description="Team attendance appears here once organization users are active." />
+      ) : (
+        <DataTable className="data-table">
+          <thead>
+            <tr>
+              <th>Team member</th>
+              <th>Role</th>
+              <th>Status</th>
+              <th>Signed in at</th>
+              <th>Today</th>
+              <th className="num">Month billable</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((member) => (
+              <tr key={member.userId}>
+                <td>
+                  <strong>{member.name ?? "Team member"}</strong>
+                  {member.email && <div style={{ fontSize: "12px", color: "#5f7068" }}>{member.email}</div>}
+                </td>
+                <td style={{ textTransform: "capitalize" }}>{member.role}</td>
+                <td>
+                  {member.isSignedIn ? (
+                    <StatusBadge tone="success">{member.isOnline ? "Working · Online" : "Working"}</StatusBadge>
+                  ) : member.isOnline ? (
+                    <StatusBadge tone="info">Online</StatusBadge>
+                  ) : (
+                    <StatusBadge tone="neutral">Offline</StatusBadge>
+                  )}
+                </td>
+                <td>{formatClockIn(member.signInAt)}</td>
+                <td>{member.isSignedIn || member.todayMinutes > 0 ? formatDurationMinutes(member.todayMinutes) : "—"}</td>
+                <td className="num">{member.consultantId ? `${formatNumber(member.billableHours)} hrs` : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </DataTable>
+      )}
+    </section>
+  );
 }
 
 function DashboardSkeleton() {

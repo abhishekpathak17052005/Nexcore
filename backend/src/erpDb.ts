@@ -787,21 +787,51 @@ export async function listOrganizationAttendance(actor: User) {
   const db = await requireMongoDb();
   const today = new Date().toISOString().slice(0, 10);
   const users = await listUsers(actor.organizationId ?? undefined);
-  const rows = await collection<AttendanceDocument>(db, "attendance")
-    .find({ ...orgFilter(actor), workDate: today })
-    .sort({ signInAt: -1 })
-    .toArray();
-  const monthStart = `${today.slice(0, 7)}-01`;
-  const billableTotals = await collection<TimeEntryDocument>(db, "timeEntries").aggregate<{ _id: ObjectId; billableHours: number; approvedBillableHours: number }>([
-    { $match: { ...orgFilter(actor), workDate: { $gte: monthStart, $lte: today }, billingClassification: "Billable", status: { $in: ["Submitted", "Approved"] } } },
-    { $group: {
-      _id: "$consultantId",
-      billableHours: { $sum: "$hours" },
-      approvedBillableHours: { $sum: { $cond: [{ $eq: ["$status", "Approved"] }, "$hours", 0] } },
-    } },
-  ]).toArray();
-  const billableByConsultant = new Map(billableTotals.map((row) => [id(row._id), row]));
+  const userIds = users.map((account) => recordId(account.id));
   const now = Date.now();
+  const presenceCutoff = new Date(now - 90_000);
+
+  const [rows, presenceRows, billableTotals] = await Promise.all([
+    userIds.length > 0
+      ? collection<AttendanceDocument>(db, "attendance")
+          .find({
+            userId: { $in: userIds },
+            $or: [{ workDate: today }, { signOutAt: null }],
+          })
+          .sort({ signInAt: -1 })
+          .toArray()
+      : Promise.resolve([] as AttendanceDocument[]),
+    userIds.length > 0
+      ? collection<UserPresenceDocument>(db, "userPresence")
+          .find({
+            userId: { $in: userIds },
+            lastSeenAt: { $gte: presenceCutoff },
+          })
+          .toArray()
+      : Promise.resolve([] as UserPresenceDocument[]),
+    collection<TimeEntryDocument>(db, "timeEntries")
+      .aggregate<{ _id: ObjectId; billableHours: number; approvedBillableHours: number }>([
+        {
+          $match: {
+            ...orgFilter(actor),
+            workDate: { $gte: `${today.slice(0, 7)}-01`, $lte: today },
+            billingClassification: "Billable",
+            status: { $in: ["Submitted", "Approved"] },
+          },
+        },
+        {
+          $group: {
+            _id: "$consultantId",
+            billableHours: { $sum: "$hours" },
+            approvedBillableHours: { $sum: { $cond: [{ $eq: ["$status", "Approved"] }, "$hours", 0] } },
+          },
+        },
+      ])
+      .toArray(),
+  ]);
+
+  const billableByConsultant = new Map(billableTotals.map((row) => [id(row._id), row]));
+  const presenceByUser = new Map(presenceRows.map((row) => [id(row.userId), row.lastSeenAt]));
   const byUser = new Map<string, AttendanceDocument[]>();
   for (const row of rows) {
     const userRows = byUser.get(id(row.userId)) ?? [];
@@ -809,27 +839,37 @@ export async function listOrganizationAttendance(actor: User) {
     byUser.set(id(row.userId), userRows);
   }
 
-  return users.map((account) => {
-    const sessions = byUser.get(account.id) ?? [];
-    const openSession = sessions.find((session) => session.signOutAt === null);
-    const todayMinutes = sessions.reduce(
-      (total, session) => total + (session.signOutAt ? Number(session.durationMinutes) : Math.max(0, Math.floor((now - session.signInAt.getTime()) / 60000))),
-      0,
-    );
-    return {
-      userId: account.id,
-      name: account.name,
-      email: account.email,
-      role: account.role,
-      status: account.status ?? "active",
-      consultantId: account.consultantId,
-      isSignedIn: Boolean(openSession),
-      signInAt: openSession ? date(openSession.signInAt) : null,
-      todayMinutes,
-      billableHours: account.consultantId ? billableByConsultant.get(account.consultantId)?.billableHours ?? 0 : 0,
-      approvedBillableHours: account.consultantId ? billableByConsultant.get(account.consultantId)?.approvedBillableHours ?? 0 : 0,
-    };
-  });
+  return users
+    .map((account) => {
+      const sessions = byUser.get(account.id) ?? [];
+      const openSession = sessions.find((session) => session.signOutAt === null);
+      const lastSeen = presenceByUser.get(account.id) ?? null;
+      const isOnline = Boolean(lastSeen);
+      const todayMinutes = sessions.reduce(
+        (total, session) =>
+          total +
+          (session.signOutAt
+            ? Number(session.durationMinutes)
+            : Math.max(0, Math.floor((now - session.signInAt.getTime()) / 60000))),
+        0,
+      );
+      return {
+        userId: account.id,
+        name: account.name,
+        email: account.email,
+        role: account.role,
+        status: account.status ?? "active",
+        consultantId: account.consultantId,
+        isSignedIn: Boolean(openSession),
+        isOnline,
+        lastSeenAt: lastSeen ? lastSeen.toISOString() : null,
+        signInAt: openSession ? date(openSession.signInAt) : null,
+        todayMinutes,
+        billableHours: account.consultantId ? billableByConsultant.get(account.consultantId)?.billableHours ?? 0 : 0,
+        approvedBillableHours: account.consultantId ? billableByConsultant.get(account.consultantId)?.approvedBillableHours ?? 0 : 0,
+      };
+    })
+    .sort((a, b) => Number(b.isSignedIn) - Number(a.isSignedIn) || Number(b.isOnline) - Number(a.isOnline) || (a.name ?? "").localeCompare(b.name ?? ""));
 }
 
 export async function signInAttendance(actor: User) {

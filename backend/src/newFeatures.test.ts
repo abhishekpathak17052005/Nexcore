@@ -2,7 +2,7 @@ import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { ObjectId } from "mongodb";
 import { appRouter } from "./routers";
-import { requireMongoDb, collection, type MongoOrganization, type ClientDocument, type ProjectDocument, type ConsultantDocument } from "./mongo";
+import { requireMongoDb, collection, type MongoOrganization, type MongoUser, type AttendanceDocument, type ClientDocument, type ProjectDocument, type ConsultantDocument } from "./mongo";
 import type { User } from "./types";
 
 const TEST_ORG_ID = new ObjectId().toHexString();
@@ -268,5 +268,85 @@ describe("New Features Integration: Invoicing, Budget Caps, Alerts, Expenses, Co
       messages: [{ role: "user", content: "Check my submitted expenses" }],
     });
     expect(expenseProbe).toContain("My Expense Claims");
+  });
+
+  // 8. Live Team Attendance & Presence
+  it("Attendance: surfaces open sessions across UTC day rollover and live online presence for admins", async () => {
+    const db = await requireMongoDb();
+    const orgOid = new ObjectId(TEST_ORG_ID);
+    const now = new Date();
+    const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const adminOid = new ObjectId(adminUser.id);
+    const consultantOid = new ObjectId(consultantUser.id);
+
+    try {
+      await collection<MongoUser>(db, "users").insertMany([
+        {
+          _id: adminOid,
+          openId: adminUser.openId,
+          employeeId: `TEST-ADM-${now.getTime()}`,
+          name: adminUser.name,
+          email: adminUser.email,
+          role: "admin",
+          status: "active",
+          organizationId: orgOid,
+          membershipStatus: "active",
+          loginMethod: "password",
+          consultantId: null,
+          createdAt: now,
+          updatedAt: now,
+          lastSignedIn: now,
+        },
+        {
+          _id: consultantOid,
+          openId: consultantUser.openId,
+          employeeId: `TEST-CON-${now.getTime()}`,
+          name: consultantUser.name,
+          email: consultantUser.email,
+          role: "consultant",
+          status: "active",
+          organizationId: orgOid,
+          membershipStatus: "active",
+          loginMethod: "password",
+          consultantId: new ObjectId(testConsultantId),
+          createdAt: now,
+          updatedAt: now,
+          lastSignedIn: now,
+        },
+      ]);
+
+      const sessionStart = new Date(now.getTime() - 2 * 60 * 60 * 1000);
+      await collection<AttendanceDocument>(db, "attendance").insertOne({
+        _id: new ObjectId(),
+        organizationId: null,
+        userId: consultantOid,
+        consultantId: new ObjectId(testConsultantId),
+        workDate: yesterday,
+        signInAt: sessionStart,
+        signOutAt: null,
+        durationMinutes: 0,
+        createdAt: sessionStart,
+        updatedAt: sessionStart,
+      });
+
+      // Touch consultant presence via authenticated heartbeat endpoint
+      await consultantCaller.presence.heartbeat();
+
+      const statuses = await adminCaller.attendance.organizationStatus();
+      const consultantRow = statuses.find((row) => row.userId === consultantUser.id);
+      expect(consultantRow).toBeDefined();
+      expect(consultantRow?.isSignedIn).toBe(true);
+      expect(consultantRow?.isOnline).toBe(true);
+      expect(consultantRow?.consultantId).toBe(testConsultantId);
+      expect(consultantRow?.todayMinutes).toBeGreaterThanOrEqual(119);
+
+      await expect(consultantCaller.attendance.organizationStatus()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    } finally {
+      await Promise.all([
+        collection<MongoUser>(db, "users").deleteMany({ _id: { $in: [adminOid, consultantOid] } }),
+        collection<AttendanceDocument>(db, "attendance").deleteMany({ userId: { $in: [adminOid, consultantOid] } }),
+        db.collection("userPresence").deleteMany({ userId: { $in: [adminOid, consultantOid] } }),
+      ]);
+    }
   });
 });
