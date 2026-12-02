@@ -1,13 +1,32 @@
-import type { Consultant, ConsultantFormValues, ConsultantSortKey, CurrencyCode, ReportingPeriod } from "@/types";
+import type {
+  Consultant,
+  ConsultantFormValues,
+  ConsultantSortKey,
+  CurrencyCode,
+  ReportingPeriod,
+} from "@/types";
 
 export type { ConsultantSortKey } from "@/types";
 
-export function formatCurrency(value: number, compact = false, currency: CurrencyCode = "USD") {
+export function formatCurrency(
+  value: number,
+  compact = false,
+  currency: CurrencyCode = "USD"
+) {
   const locale = currency === "INR" ? "en-IN" : "en-US";
   if (compact && value >= 1000) {
-    return new Intl.NumberFormat(locale, { style: "currency", currency, notation: "compact", maximumFractionDigits: 1 }).format(value);
+    return new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency,
+      notation: "compact",
+      maximumFractionDigits: 1,
+    }).format(value);
   }
-  return new Intl.NumberFormat(locale, { style: "currency", currency, maximumFractionDigits: 0 }).format(value);
+  return new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency,
+    maximumFractionDigits: 0,
+  }).format(value);
 }
 
 export function formatNumber(value: number) {
@@ -15,11 +34,18 @@ export function formatNumber(value: number) {
 }
 
 export function formatRetainerValue(value: number, type: "Hours" | "Amount") {
-  return type === "Hours" ? `${formatNumber(value)} hrs` : formatCurrency(value, true);
+  return type === "Hours"
+    ? `${formatNumber(value)} hrs`
+    : formatCurrency(value, true);
 }
 
-export function utilizationFormula(billableHours: number, availableHours: number) {
-  return availableHours > 0 ? Math.round((billableHours / availableHours) * 1000) / 10 : null;
+export function utilizationFormula(
+  billableHours: number,
+  availableHours: number
+) {
+  return availableHours > 0
+    ? Math.round((billableHours / availableHours) * 1000) / 10
+    : null;
 }
 
 /**
@@ -30,7 +56,10 @@ export function periodDateRange(
   period: ReportingPeriod,
   referenceDate: Date | string = new Date()
 ): { from: string; to: string } {
-  const ref = typeof referenceDate === "string" ? new Date(`${referenceDate}T12:00:00Z`) : new Date(referenceDate);
+  const ref =
+    typeof referenceDate === "string"
+      ? new Date(`${referenceDate}T12:00:00Z`)
+      : new Date(referenceDate);
   const year = ref.getUTCFullYear();
   const month = ref.getUTCMonth();
   const day = ref.getUTCDate();
@@ -43,10 +72,24 @@ export function periodDateRange(
       const dayOfWeek = ref.getUTCDay();
       const isoDay = dayOfWeek === 0 ? 7 : dayOfWeek;
       const monday = new Date(Date.UTC(year, month, day - (isoDay - 1)));
-      const sunday = new Date(Date.UTC(monday.getUTCFullYear(), monday.getUTCMonth(), monday.getUTCDate() + 6));
+      const sunday = new Date(
+        Date.UTC(
+          monday.getUTCFullYear(),
+          monday.getUTCMonth(),
+          monday.getUTCDate() + 6
+        )
+      );
       return {
-        from: formatDate(monday.getUTCFullYear(), monday.getUTCMonth(), monday.getUTCDate()),
-        to: formatDate(sunday.getUTCFullYear(), sunday.getUTCMonth(), sunday.getUTCDate()),
+        from: formatDate(
+          monday.getUTCFullYear(),
+          monday.getUTCMonth(),
+          monday.getUTCDate()
+        ),
+        to: formatDate(
+          sunday.getUTCFullYear(),
+          sunday.getUTCMonth(),
+          sunday.getUTCDate()
+        ),
       };
     }
     case "this-month": {
@@ -97,14 +140,24 @@ export function previousPeriodDateRange(
   const formatDate = (date: Date) =>
     `${date.getUTCFullYear().toString().padStart(4, "0")}-${(date.getUTCMonth() + 1).toString().padStart(2, "0")}-${date.getUTCDate().toString().padStart(2, "0")}`;
 
-  if (period === "this-month" || period === "last-month" || period === "custom") {
-    const previousStart = new Date(Date.UTC(currentStart.getUTCFullYear(), currentStart.getUTCMonth() - 1, 1));
-    const previousEnd = new Date(Date.UTC(currentStart.getUTCFullYear(), currentStart.getUTCMonth(), 0));
+  if (
+    period === "this-month" ||
+    period === "last-month" ||
+    period === "custom"
+  ) {
+    const previousStart = new Date(
+      Date.UTC(currentStart.getUTCFullYear(), currentStart.getUTCMonth() - 1, 1)
+    );
+    const previousEnd = new Date(
+      Date.UTC(currentStart.getUTCFullYear(), currentStart.getUTCMonth(), 0)
+    );
     return { from: formatDate(previousStart), to: formatDate(previousEnd) };
   }
 
   if (period === "this-quarter") {
-    const previousStart = new Date(Date.UTC(currentStart.getUTCFullYear(), currentStart.getUTCMonth() - 3, 1));
+    const previousStart = new Date(
+      Date.UTC(currentStart.getUTCFullYear(), currentStart.getUTCMonth() - 3, 1)
+    );
     const previousEnd = new Date(currentStart);
     previousEnd.setUTCDate(previousEnd.getUTCDate() - 1);
     return { from: formatDate(previousStart), to: formatDate(previousEnd) };
@@ -118,7 +171,7 @@ export function previousPeriodDateRange(
 /**
  * Calculates the number of working business days (Monday to Friday inclusive)
  * between two ISO date strings (YYYY-MM-DD). Both start and end dates are inclusive.
- * 
+ *
  * Note on Holidays & Leave:
  * Public holidays and individual approved leaves are not currently modeled in the database schema.
  * Capacity assumes all Monday-to-Friday weekdays are standard working days. Consultants on "On leave"
@@ -127,7 +180,12 @@ export function previousPeriodDateRange(
 export function countBusinessDays(from: string, to: string): number {
   const start = new Date(`${from}T00:00:00Z`);
   const end = new Date(`${to}T00:00:00Z`);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) return 0;
+  if (
+    Number.isNaN(start.getTime()) ||
+    Number.isNaN(end.getTime()) ||
+    start > end
+  )
+    return 0;
 
   let count = 0;
   const current = new Date(start);
@@ -151,7 +209,8 @@ export function calculatePeriodCapacity(
   period?: ReportingPeriod,
   dateRange?: { from?: string; to?: string }
 ): number {
-  if (!Number.isFinite(weeklyCapacityHours) || weeklyCapacityHours <= 0) return 0;
+  if (!Number.isFinite(weeklyCapacityHours) || weeklyCapacityHours <= 0)
+    return 0;
   const dailyCapacity = weeklyCapacityHours / 5;
 
   if (dateRange?.from && dateRange?.to) {
@@ -182,22 +241,42 @@ export function calculatePeriodCapacity(
  * Limitation: Public holidays and individual approved leaves are not currently modeled in the schema.
  */
 export function availableWorkingHours(
-  consultant: Pick<Consultant, "weeklyCapacityHours"> & { availableHours?: number },
+  consultant: Pick<Consultant, "weeklyCapacityHours"> & {
+    availableHours?: number;
+  },
   period?: ReportingPeriod,
   dateRange?: { from?: string; to?: string }
 ): number {
   if (period || dateRange) {
-    return calculatePeriodCapacity(consultant.weeklyCapacityHours, period, dateRange);
+    return calculatePeriodCapacity(
+      consultant.weeklyCapacityHours,
+      period,
+      dateRange
+    );
   }
-  return Number.isFinite(consultant.availableHours) ? (consultant.availableHours as number) : consultant.weeklyCapacityHours * 4;
+  return Number.isFinite(consultant.availableHours)
+    ? (consultant.availableHours as number)
+    : consultant.weeklyCapacityHours * 4;
 }
 
-export function calculateConsultantUtilization(billableHours: number, availableHours: number) {
+export function calculateConsultantUtilization(
+  billableHours: number,
+  availableHours: number
+) {
   return utilizationFormula(billableHours, availableHours);
 }
 
-export function calculateEstimatedBillableRevenue(billableHours: number, billingRate: number) {
-  if (!Number.isFinite(billableHours) || !Number.isFinite(billingRate) || billableHours < 0 || billingRate < 0) return null;
+export function calculateEstimatedBillableRevenue(
+  billableHours: number,
+  billingRate: number
+) {
+  if (
+    !Number.isFinite(billableHours) ||
+    !Number.isFinite(billingRate) ||
+    billableHours < 0 ||
+    billingRate < 0
+  )
+    return null;
   return Math.round(billableHours * billingRate * 100) / 100;
 }
 
@@ -211,57 +290,131 @@ export function periodLabel(period: ReportingPeriod) {
   }[period];
 }
 
-export function filterConsultants(records: Consultant[], query: string, department: string, role = "All roles", employmentStatus = "All statuses") {
+export function filterConsultants(
+  records: Consultant[],
+  query: string,
+  department: string,
+  role = "All roles",
+  employmentStatus = "All statuses"
+) {
   const normalized = query.trim().toLowerCase();
-  return records.filter((record) => {
-    const matchesQuery = !normalized || [record.name, record.employeeCode, record.email, record.role, record.department].some((value) => value.toLowerCase().includes(normalized));
-    const matchesDepartment = department === "All teams" || record.department === department;
+  return records.filter(record => {
+    const matchesQuery =
+      !normalized ||
+      [
+        record.name,
+        record.employeeCode,
+        record.email,
+        record.role,
+        record.department,
+      ].some(value => value.toLowerCase().includes(normalized));
+    const matchesDepartment =
+      department === "All teams" || record.department === department;
     const matchesRole = role === "All roles" || record.role === role;
-    const matchesStatus = employmentStatus === "All statuses" || record.employmentStatus === employmentStatus;
+    const matchesStatus =
+      employmentStatus === "All statuses" ||
+      record.employmentStatus === employmentStatus;
     return matchesQuery && matchesDepartment && matchesRole && matchesStatus;
   });
 }
 
-export function sortConsultants(records: Consultant[], key: ConsultantSortKey, direction: "asc" | "desc") {
+export function sortConsultants(
+  records: Consultant[],
+  key: ConsultantSortKey,
+  direction: "asc" | "desc"
+) {
   return [...records].sort((a, b) => {
     const first = a[key];
     const second = b[key];
-    const result = typeof first === "string" ? first.localeCompare(second as string) : Number(first) - Number(second);
+    const result =
+      typeof first === "string"
+        ? first.localeCompare(second as string)
+        : Number(first) - Number(second);
     return direction === "asc" ? result : -result;
   });
 }
 
-export function consultantsToCsv(records: Consultant[], includeFinancials = false) {
-  const header = ["Employee Code", "Consultant", "Email", "Role", "Department", "Employment Status", "Weekly Capacity"];
+export function consultantsToCsv(
+  records: Consultant[],
+  includeFinancials = false
+) {
+  const header = [
+    "Employee Code",
+    "Consultant",
+    "Email",
+    "Role",
+    "Department",
+    "Employment Status",
+    "Weekly Capacity",
+  ];
   if (includeFinancials) header.push("Billing Rate", "Currency");
-  const rows = records.map((record) => {
-    const row: (string | number)[] = [record.employeeCode, record.name, record.email, record.role, record.department, record.employmentStatus, record.weeklyCapacityHours];
+  const rows = records.map(record => {
+    const row: (string | number)[] = [
+      record.employeeCode,
+      record.name,
+      record.email,
+      record.role,
+      record.department,
+      record.employmentStatus,
+      record.weeklyCapacityHours,
+    ];
     if (includeFinancials) row.push(record.billingRate ?? "", record.currency);
     return row;
   });
-  return [header, ...rows].map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(",")).join("\n");
+  return [header, ...rows]
+    .map(row =>
+      row.map(cell => `"${String(cell).replaceAll('"', '""')}"`).join(",")
+    )
+    .join("\n");
 }
 
-export type ConsultantValidationErrors = Partial<Record<keyof ConsultantFormValues, string>>;
+export type ConsultantValidationErrors = Partial<
+  Record<keyof ConsultantFormValues, string>
+>;
 
-export function validateConsultantForm(values: ConsultantFormValues, existing: Consultant[], editingId?: string): ConsultantValidationErrors {
+export function validateConsultantForm(
+  values: ConsultantFormValues,
+  existing: Consultant[],
+  editingId?: string
+): ConsultantValidationErrors {
   const errors: ConsultantValidationErrors = {};
   const employeeCode = values.employeeCode.trim().toLowerCase();
   const email = values.email.trim().toLowerCase();
   if (!employeeCode) errors.employeeCode = "Employee code is required.";
-  else if (existing.some((record) => record.id !== editingId && record.employeeCode.toLowerCase() === employeeCode)) errors.employeeCode = "Employee code must be unique.";
+  else if (
+    existing.some(
+      record =>
+        record.id !== editingId &&
+        record.employeeCode.toLowerCase() === employeeCode
+    )
+  )
+    errors.employeeCode = "Employee code must be unique.";
   if (!values.firstName.trim()) errors.firstName = "First name is required.";
   if (!values.lastName.trim()) errors.lastName = "Last name is required.";
   if (!email) errors.email = "Email is required.";
-  else if (!/^\S+@\S+\.\S+$/.test(email)) errors.email = "Enter a valid email address.";
-  else if (existing.some((record) => record.id !== editingId && record.email.toLowerCase() === email)) errors.email = "Email address is already in use.";
+  else if (!/^\S+@\S+\.\S+$/.test(email))
+    errors.email = "Enter a valid email address.";
+  else if (
+    existing.some(
+      record => record.id !== editingId && record.email.toLowerCase() === email
+    )
+  )
+    errors.email = "Email address is already in use.";
   if (!values.role.trim()) errors.role = "Role is required.";
   if (!values.department.trim()) errors.department = "Department is required.";
-  if (!(Number(values.weeklyCapacityHours) >= 0) || values.weeklyCapacityHours.trim() === "") errors.weeklyCapacityHours = "Enter a non-negative weekly capacity.";
-  if (!(Number(values.billingRate) >= 0) || values.billingRate.trim() === "") errors.billingRate = "Enter a valid non-negative billing rate.";
-  if (!["Active", "On leave", "Inactive"].includes(values.employmentStatus)) errors.employmentStatus = "Choose a valid employment status.";
-  if (!values.startDate || Number.isNaN(new Date(values.startDate).getTime())) errors.startDate = "Enter a valid start date.";
-  else if (new Date(values.startDate).getTime() > Date.now()) errors.startDate = "Start date cannot be in the future.";
+  if (
+    !(Number(values.weeklyCapacityHours) >= 0) ||
+    values.weeklyCapacityHours.trim() === ""
+  )
+    errors.weeklyCapacityHours = "Enter a non-negative weekly capacity.";
+  if (!(Number(values.billingRate) >= 0) || values.billingRate.trim() === "")
+    errors.billingRate = "Enter a valid non-negative billing rate.";
+  if (!["Active", "On leave", "Inactive"].includes(values.employmentStatus))
+    errors.employmentStatus = "Choose a valid employment status.";
+  if (!values.startDate || Number.isNaN(new Date(values.startDate).getTime()))
+    errors.startDate = "Enter a valid start date.";
+  else if (new Date(values.startDate).getTime() > Date.now())
+    errors.startDate = "Start date cannot be in the future.";
   return errors;
 }
 

@@ -8,7 +8,10 @@ import type { User } from "./types";
 // Test user factories
 const TEST_ORG_ID = new ObjectId().toHexString();
 
-const createTestUser = (role: "admin" | "manager" | "finance" | "consultant", overrides?: Partial<User>): User => ({
+const createTestUser = (
+  role: "admin" | "manager" | "finance" | "consultant",
+  overrides?: Partial<User>
+): User => ({
   id: new ObjectId().toHexString(),
   openId: `test-${role}-${Date.now()}`,
   name: `Test ${role}`,
@@ -29,13 +32,18 @@ function createCaller(user: User | null) {
   return appRouter.createCaller({
     req: {} as never,
     res: {} as never,
-    user
+    user,
   });
 }
 
 describe("Retainer Management Integration Tests", () => {
   let db: Awaited<ReturnType<typeof requireMongoDb>>;
-  const createdIds: { clients: string[]; projects: string[]; retainers: string[]; timeEntries: string[] } = {
+  const createdIds: {
+    clients: string[];
+    projects: string[];
+    retainers: string[];
+    timeEntries: string[];
+  } = {
     clients: [],
     projects: [],
     retainers: [],
@@ -96,19 +104,19 @@ describe("Retainer Management Integration Tests", () => {
     if (db) {
       await Promise.all([
         db.collection("retainers").deleteMany({
-          _id: { $in: createdIds.retainers.map(id => new ObjectId(id)) }
+          _id: { $in: createdIds.retainers.map(id => new ObjectId(id)) },
         }),
         db.collection("timeEntries").deleteMany({
-          _id: { $in: createdIds.timeEntries.map(id => new ObjectId(id)) }
+          _id: { $in: createdIds.timeEntries.map(id => new ObjectId(id)) },
         }),
         db.collection("projects").deleteMany({
-          _id: { $in: createdIds.projects.map(id => new ObjectId(id)) }
+          _id: { $in: createdIds.projects.map(id => new ObjectId(id)) },
         }),
         db.collection("clients").deleteMany({
-          _id: { $in: createdIds.clients.map(id => new ObjectId(id)) }
+          _id: { $in: createdIds.clients.map(id => new ObjectId(id)) },
         }),
         db.collection("consultants").deleteMany({
-          _id: new ObjectId(testConsultant.id)
+          _id: new ObjectId(testConsultant.id),
         }),
       ]);
     }
@@ -297,7 +305,9 @@ describe("Retainer Management Integration Tests", () => {
       const activated = await adminCaller.retainers.activate({ id: draft.id });
       expect(activated.status).toBe("ACTIVE");
 
-      const terminated = await adminCaller.retainers.terminate({ id: draft.id });
+      const terminated = await adminCaller.retainers.terminate({
+        id: draft.id,
+      });
 
       expect(terminated.status).toBe("TERMINATED");
     });
@@ -551,9 +561,13 @@ describe("Retainer Management Integration Tests", () => {
 
     it("allows Admin, Manager, and Finance to read retainer alerts while denying Consultants", async () => {
       for (const user of [adminUser, managerUser, financeUser]) {
-        await expect(createCaller(user).retainers.alerts()).resolves.toBeDefined();
+        await expect(
+          createCaller(user).retainers.alerts()
+        ).resolves.toBeDefined();
       }
-      await expect(createCaller(consultantUser).retainers.alerts()).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(
+        createCaller(consultantUser).retainers.alerts()
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
     });
   });
 

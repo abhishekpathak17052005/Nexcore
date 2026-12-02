@@ -1,6 +1,8 @@
 import "dotenv/config";
-process.env.MONGODB_URI = process.env.MONGODB_URI || "mongodb://127.0.0.1:27017";
-process.env.MONGODB_DB_NAME = process.env.MONGODB_DB_NAME || "consultant_utilization_dashboard";
+process.env.MONGODB_URI =
+  process.env.MONGODB_URI || "mongodb://127.0.0.1:27017";
+process.env.MONGODB_DB_NAME =
+  process.env.MONGODB_DB_NAME || "consultant_utilization_dashboard";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MongoClient, ObjectId } from "mongodb";
@@ -67,7 +69,7 @@ function createCaller(user: User | null) {
   return appRouter.createCaller({ req: {} as never, res: {} as never, user });
 }
 
-describe("Phase B & D: Live MongoDB Connectivity, Index & Persistence Tests", () => {
+describe("MongoDB Connectivity, Indexes & Persistence", () => {
   let directClient: MongoClient;
   const createdConsultantIds: string[] = [];
   const createdClientIds: string[] = [];
@@ -75,7 +77,9 @@ describe("Phase B & D: Live MongoDB Connectivity, Index & Persistence Tests", ()
   const createdTimeEntryIds: string[] = [];
 
   beforeAll(async () => {
-    directClient = new MongoClient(process.env.MONGODB_URI || "mongodb://127.0.0.1:27017");
+    directClient = new MongoClient(
+      process.env.MONGODB_URI || "mongodb://127.0.0.1:27017"
+    );
     await directClient.connect();
   });
 
@@ -112,15 +116,17 @@ describe("Phase B & D: Live MongoDB Connectivity, Index & Persistence Tests", ()
     await directClient.close();
   });
 
-  it("Phase B.1-3: Connects to live MongoDB development database", async () => {
+  it("connects to live MongoDB development database", async () => {
     expect(process.env.MONGODB_URI).toBeDefined();
     expect(process.env.MONGODB_URI).toMatch(/^mongodb(\+srv)?:\/\//);
     const db = await getMongoDb();
     expect(db).not.toBeNull();
-    expect(db?.databaseName).toBe(process.env.MONGODB_DB_NAME || "consultant_utilization_dashboard");
+    expect(db?.databaseName).toBe(
+      process.env.MONGODB_DB_NAME || "consultant_utilization_dashboard"
+    );
   });
 
-  it("Phase B.5: Verifies expected collections exist in MongoDB", async () => {
+  it("verifies expected collections exist in MongoDB", async () => {
     const db = await requireMongoDb();
     const collections = (await db.listCollections().toArray()).map(c => c.name);
     expect(collections).toContain("users");
@@ -131,7 +137,7 @@ describe("Phase B & D: Live MongoDB Connectivity, Index & Persistence Tests", ()
     expect(collections).toContain("timeEntryApprovalHistory");
   });
 
-  it("Phase B.6: Enforces uniqueness constraint for consultant employee codes and emails", async () => {
+  it("enforces uniqueness constraint for consultant employee codes and emails", async () => {
     const caller = createCaller(TEST_ADMIN);
     const code = `ACC-U-${Date.now()}`;
     const email = `acc.uniq.${Date.now()}@example.com`;
@@ -186,18 +192,20 @@ describe("Phase B & D: Live MongoDB Connectivity, Index & Persistence Tests", ()
     ).rejects.toMatchObject({ code: "CONFLICT" });
   });
 
-  it("Phase B.9: Checks deployment transaction capabilities", async () => {
+  it("checks deployment transaction capabilities", async () => {
     const admin = directClient.db().admin();
     const status = await admin.serverStatus();
     const isReplSet = !!status.repl;
     // On standalone instances, transactions are unsupported by MongoDB engine
     expect(typeof isReplSet).toBe("boolean");
     if (!isReplSet) {
-      console.log("[Phase B] Standalone deployment detected (no replica set configured).");
+      console.log(
+        "[MongoDB] Standalone deployment detected (no replica set configured)."
+      );
     }
   });
 
-  it("Phase D.1: Live consultant CRUD and deactivation persistence", async () => {
+  it("persists consultant CRUD and deactivation", async () => {
     const caller = createCaller(TEST_ADMIN);
     const code = `ACC-CRUD-${Date.now()}`;
 
@@ -220,7 +228,9 @@ describe("Phase B & D: Live MongoDB Connectivity, Index & Persistence Tests", ()
 
     // Verify direct MongoDB read
     const db = await requireMongoDb();
-    const dbRecord = await db.collection("consultants").findOne({ _id: new ObjectId(created.id) });
+    const dbRecord = await db
+      .collection("consultants")
+      .findOne({ _id: new ObjectId(created.id) });
     expect(dbRecord).not.toBeNull();
     expect(dbRecord?.employeeCode).toBe(code);
     expect(dbRecord?.billingRate).toBe(250);
@@ -246,7 +256,9 @@ describe("Phase B & D: Live MongoDB Connectivity, Index & Persistence Tests", ()
     expect(updated.billingRate).toBe(300);
 
     // Verify update persisted directly in MongoDB
-    const dbUpdated = await db.collection("consultants").findOne({ _id: new ObjectId(created.id) });
+    const dbUpdated = await db
+      .collection("consultants")
+      .findOne({ _id: new ObjectId(created.id) });
     expect(dbUpdated?.firstName).toBe("PersistUpdated");
     expect(dbUpdated?.billingRate).toBe(300);
 
@@ -254,11 +266,13 @@ describe("Phase B & D: Live MongoDB Connectivity, Index & Persistence Tests", ()
     const deactivated = await caller.consultants.deactivate({ id: created.id });
     expect(deactivated.employmentStatus).toBe("Inactive");
 
-    const dbDeactivated = await db.collection("consultants").findOne({ _id: new ObjectId(created.id) });
+    const dbDeactivated = await db
+      .collection("consultants")
+      .findOne({ _id: new ObjectId(created.id) });
     expect(dbDeactivated?.employmentStatus).toBe("Inactive");
   });
 
-  it("Phase D.2: Live client and project creation and relational validation", async () => {
+  it("validates client and project creation and relations", async () => {
     const caller = createCaller(TEST_ADMIN);
     const clientCode = `ACC-CL-${Date.now()}`;
 
@@ -294,7 +308,7 @@ describe("Phase B & D: Live MongoDB Connectivity, Index & Persistence Tests", ()
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
-  it("Phase D.3-4 & 7: Live time entry creation, duplicate prevention, and billing rate snapshot", async () => {
+  it("creates time entries with duplicate prevention and billing rate snapshots", async () => {
     const caller = createCaller(TEST_ADMIN);
 
     // Create consultant, client, project for time entry
@@ -348,7 +362,9 @@ describe("Phase B & D: Live MongoDB Connectivity, Index & Persistence Tests", ()
 
     // Verify in MongoDB
     const db = await requireMongoDb();
-    const dbEntry = await db.collection("timeEntries").findOne({ _id: new ObjectId(entry.id) });
+    const dbEntry = await db
+      .collection("timeEntries")
+      .findOne({ _id: new ObjectId(entry.id) });
     expect(dbEntry?.billingRateSnapshot).toBe(175);
 
     // Duplicate entry with exact same data must be rejected with CONFLICT
@@ -393,33 +409,59 @@ describe("Phase B & D: Live MongoDB Connectivity, Index & Persistence Tests", ()
   });
 });
 
-describe("Phase C: Complete Authorization Security Tests", () => {
+describe("Authorization Security Tests", () => {
   it("Unauthenticated calls to protected procedures are rejected with UNAUTHORIZED", async () => {
     const unauthed = createCaller(null);
-    await expect(unauthed.consultants.list()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(unauthed.clients.list()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(unauthed.projects.list()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(unauthed.timeEntries.list({ page: 1, pageSize: 50 })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(unauthed.timeEntries.metrics({})).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(unauthed.consultants.list()).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
+    await expect(unauthed.clients.list()).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
+    await expect(unauthed.projects.list()).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
+    await expect(
+      unauthed.timeEntries.list({ page: 1, pageSize: 50 })
+    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(unauthed.timeEntries.metrics({})).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
   });
 
   it("Unassigned users ('user' role) have zero business permissions and get FORBIDDEN", async () => {
     const unassigned = createCaller(TEST_UNASSIGNED);
-    await expect(unassigned.consultants.list()).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(unassigned.clients.list()).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(unassigned.projects.list()).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(unassigned.timeEntries.list({ page: 1, pageSize: 50 })).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(unassigned.timeEntries.metrics({})).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(unassigned.consultants.list()).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    await expect(unassigned.clients.list()).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    await expect(unassigned.projects.list()).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    await expect(
+      unassigned.timeEntries.list({ page: 1, pageSize: 50 })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(unassigned.timeEntries.metrics({})).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
   });
 
   it("Non-admins (manager, finance, consultant) cannot escalate or alter user roles", async () => {
     const targetUserId = "507f1f77bcf86cd799439099";
     await expect(
-      createCaller(TEST_MANAGER).users.setRole({ userId: targetUserId, role: "admin" })
+      createCaller(TEST_MANAGER).users.setRole({
+        userId: targetUserId,
+        role: "admin",
+      })
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
 
     await expect(
-      createCaller(TEST_FINANCE).users.setRole({ userId: targetUserId, role: "admin" })
+      createCaller(TEST_FINANCE).users.setRole({
+        userId: targetUserId,
+        role: "admin",
+      })
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
 
     const consultantUser: User = {
@@ -428,13 +470,19 @@ describe("Phase C: Complete Authorization Security Tests", () => {
       consultantId: "507f1f77bcf86cd799439010",
     };
     await expect(
-      createCaller(consultantUser).users.setRole({ userId: targetUserId, role: "admin" })
+      createCaller(consultantUser).users.setRole({
+        userId: targetUserId,
+        role: "admin",
+      })
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
   it("Administrator is strictly prevented from changing their own role (anti-lockout)", async () => {
     await expect(
-      createCaller(TEST_ADMIN).users.setRole({ userId: TEST_ADMIN.id, role: "user" })
+      createCaller(TEST_ADMIN).users.setRole({
+        userId: TEST_ADMIN.id,
+        role: "user",
+      })
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
@@ -443,8 +491,12 @@ describe("Phase C: Complete Authorization Security Tests", () => {
     const manager = createCaller(TEST_MANAGER);
     const dummyId = "507f1f77bcf86cd799439020";
 
-    await expect(manager.timeEntries.approve({ id: dummyId })).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(manager.timeEntries.reject({ id: dummyId, reason: "Unauthorized" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      manager.timeEntries.approve({ id: dummyId })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      manager.timeEntries.reject({ id: dummyId, reason: "Unauthorized" })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(
       finance.consultants.create({
         employeeCode: "F-FAIL",
@@ -487,11 +539,15 @@ describe("Phase C: Complete Authorization Security Tests", () => {
 
     const caller = createCaller(consultantUser);
     // Looking up another consultant's record must throw FORBIDDEN
-    await expect(caller.consultants.get({ id: targetConsultant.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      caller.consultants.get({ id: targetConsultant.id })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
 
     // Clean up
     const db = await requireMongoDb();
-    await db.collection("consultants").deleteOne({ _id: new ObjectId(targetConsultant.id) });
+    await db
+      .collection("consultants")
+      .deleteOne({ _id: new ObjectId(targetConsultant.id) });
   });
 
   it("Self-approval is strictly prevented by assertNotSelfApproval", () => {

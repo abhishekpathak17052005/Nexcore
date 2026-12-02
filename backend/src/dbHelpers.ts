@@ -11,7 +11,10 @@ export function parseRecordId(value: string): ObjectId {
   try {
     return objectId(value);
   } catch {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "A valid record identifier is required." });
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "A valid record identifier is required.",
+    });
   }
 }
 

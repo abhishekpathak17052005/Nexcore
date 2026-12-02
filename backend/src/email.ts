@@ -1,7 +1,12 @@
 import { TRPCError } from "@trpc/server";
 import nodemailer from "nodemailer";
 
-function renderAuthEmailLayout(title: string, heading: string, bodyHtml: string, securityNote: string) {
+function renderAuthEmailLayout(
+  title: string,
+  heading: string,
+  bodyHtml: string,
+  securityNote: string
+) {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -47,14 +52,29 @@ function renderAuthEmailLayout(title: string, heading: string, bodyHtml: string,
 </html>`;
 }
 
-export async function sendPasswordResetEmail(params: { to: string; appUrl: string; token: string }) {
+export async function sendPasswordResetEmail(params: {
+  to: string;
+  appUrl: string;
+  token: string;
+}) {
   const apiKey = process.env.RESEND_API_KEY?.trim();
-  const from = (process.env.AUTH_EMAIL_FROM || process.env.RESEND_FROM_EMAIL || "NEXCORE <onboarding@resend.dev>").trim();
-  const hasCustomSmtp = Boolean(process.env.SMTP_HOST?.trim() && process.env.SMTP_USER?.trim() && process.env.SMTP_PASS?.trim());
+  const from = (
+    process.env.AUTH_EMAIL_FROM ||
+    process.env.RESEND_FROM_EMAIL ||
+    "NEXCORE <onboarding@resend.dev>"
+  ).trim();
+  const hasCustomSmtp = Boolean(
+    process.env.SMTP_HOST?.trim() &&
+      process.env.SMTP_USER?.trim() &&
+      process.env.SMTP_PASS?.trim()
+  );
   const baseUrl = params.appUrl.replace(/\/$/, "");
 
   if ((!apiKey && !hasCustomSmtp) || !from || !baseUrl) {
-    throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Password reset email is not configured." });
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Password reset email is not configured.",
+    });
   }
 
   const resetUrl = `${baseUrl}/?resetToken=${encodeURIComponent(params.token)}`;
@@ -71,7 +91,7 @@ export async function sendPasswordResetEmail(params: { to: string; appUrl: strin
      </table>
      <p style="margin: 24px 0 8px; font-size: 13px; line-height: 1.6; color: #6B7C78;">Or copy and paste this link into your browser:</p>
      <p style="margin: 0 0 24px; padding: 12px 16px; background-color: #F8FBF9; border: 1px solid #E0EBE5; border-radius: 8px; font-size: 12px; color: #0FA968; word-break: break-all;">${resetUrl}</p>`,
-    "This link expires in 1 hour. If you did not request a password reset, please ignore this email or contact your administrator if you have concerns.",
+    "This link expires in 1 hour. If you did not request a password reset, please ignore this email or contact your administrator if you have concerns."
   );
 
   let sent = false;
@@ -80,7 +100,10 @@ export async function sendPasswordResetEmail(params: { to: string; appUrl: strin
   if (apiKey) {
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
       signal: AbortSignal.timeout(10000),
       body: JSON.stringify({
         from,
@@ -94,8 +117,13 @@ export async function sendPasswordResetEmail(params: { to: string; appUrl: strin
       sent = true;
     } else {
       resendStatus = response.status;
-      const providerError = (await response.json().catch(() => null)) as { name?: string; message?: string } | null;
-      const detail = providerError?.message?.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]").slice(0, 300);
+      const providerError = (await response.json().catch(() => null)) as {
+        name?: string;
+        message?: string;
+      } | null;
+      const detail = providerError?.message
+        ?.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]")
+        .slice(0, 300);
       console.error("Password reset email delivery via Resend failed", {
         status: response.status,
         code: providerError?.name ?? "unknown",
@@ -111,8 +139,13 @@ export async function sendPasswordResetEmail(params: { to: string; appUrl: strin
       const transporter = nodemailer.createTransport({
         host: smtpHost,
         port: smtpPort,
-        secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === "true" : smtpPort === 465,
-        auth: { user: process.env.SMTP_USER!.trim(), pass: process.env.SMTP_PASS!.trim() },
+        secure: process.env.SMTP_SECURE
+          ? process.env.SMTP_SECURE === "true"
+          : smtpPort === 465,
+        auth: {
+          user: process.env.SMTP_USER!.trim(),
+          pass: process.env.SMTP_PASS!.trim(),
+        },
         connectionTimeout: 10000,
         greetingTimeout: 10000,
         socketTimeout: 15000,
@@ -126,7 +159,12 @@ export async function sendPasswordResetEmail(params: { to: string; appUrl: strin
       transporter.close();
       sent = true;
     } catch (smtpError) {
-      console.error("Password reset SMTP delivery failed", smtpError instanceof Error ? smtpError.message.slice(0, 200) : "unknown error");
+      console.error(
+        "Password reset SMTP delivery failed",
+        smtpError instanceof Error
+          ? smtpError.message.slice(0, 200)
+          : "unknown error"
+      );
     }
   }
 
@@ -138,20 +176,39 @@ export async function sendPasswordResetEmail(params: { to: string; appUrl: strin
           "Resend rejected this email. Verify the sender domain and API key permissions. Configure AUTH_EMAIL_FROM with an address on your verified domain (or SMTP_HOST/SMTP_USER/SMTP_PASS) for regular delivery.",
       });
     }
-    throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Could not send the password reset email. Please try again later." });
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR",
+      message:
+        "Could not send the password reset email. Please try again later.",
+    });
   }
 }
 
-export async function sendPasswordChangeCodeEmail(params: { to: string; code: string }) {
+export async function sendPasswordChangeCodeEmail(params: {
+  to: string;
+  code: string;
+}) {
   const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.AUTH_EMAIL_FROM || process.env.RESEND_FROM_EMAIL || "NEXCORE <onboarding@resend.dev>";
+  const from =
+    process.env.AUTH_EMAIL_FROM ||
+    process.env.RESEND_FROM_EMAIL ||
+    "NEXCORE <onboarding@resend.dev>";
   const host = process.env.SMTP_HOST || "smtp.resend.com";
   const port = Number(process.env.SMTP_PORT || 465);
   const smtpUser = process.env.SMTP_USER || "resend";
   const smtpPassword = process.env.SMTP_PASS || apiKey;
 
-  if (!smtpPassword || !from || !Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Password email delivery is not configured." });
+  if (
+    !smtpPassword ||
+    !from ||
+    !Number.isInteger(port) ||
+    port < 1 ||
+    port > 65535
+  ) {
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Password email delivery is not configured.",
+    });
   }
 
   const html = renderAuthEmailLayout(
@@ -162,14 +219,16 @@ export async function sendPasswordChangeCodeEmail(params: { to: string; code: st
        <p style="margin: 0; font-size: 38px; font-weight: 800; color: #0FA968; letter-spacing: 12px; font-variant-numeric: tabular-nums;">${params.code}</p>
      </div>
      <p style="margin: 24px 0 0; font-size: 13px; line-height: 1.6; color: #6B7C78;">This code is valid for <strong style="color: #071B18;">10 minutes</strong>.</p>`,
-    "If you did not request this code, please ignore this email or contact your administrator immediately if you have concerns about your account security.",
+    "If you did not request this code, please ignore this email or contact your administrator immediately if you have concerns about your account security."
   );
 
   try {
     const transporter = nodemailer.createTransport({
       host,
       port,
-      secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === "true" : port === 465,
+      secure: process.env.SMTP_SECURE
+        ? process.env.SMTP_SECURE === "true"
+        : port === 465,
       auth: { user: smtpUser, pass: smtpPassword },
       connectionTimeout: 10000,
       greetingTimeout: 10000,
@@ -184,7 +243,14 @@ export async function sendPasswordChangeCodeEmail(params: { to: string; code: st
     });
     transporter.close();
   } catch (error) {
-    console.error("Password change SMTP delivery failed", error instanceof Error ? error.message.slice(0, 200) : "unknown error");
-    throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Could not send the verification code. Check your SMTP settings and try again." });
+    console.error(
+      "Password change SMTP delivery failed",
+      error instanceof Error ? error.message.slice(0, 200) : "unknown error"
+    );
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR",
+      message:
+        "Could not send the verification code. Check your SMTP settings and try again.",
+    });
   }
 }

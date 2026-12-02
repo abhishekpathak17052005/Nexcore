@@ -2,12 +2,23 @@ import "dotenv/config";
 import { describe, expect, it, beforeAll } from "vitest";
 import { ObjectId } from "mongodb";
 import { appRouter } from "./routers";
-import { requireMongoDb, collection, type MongoOrganization, type MongoUser, type MongoJoinRequest, type MongoNotification } from "./mongo";
+import {
+  requireMongoDb,
+  collection,
+  type MongoOrganization,
+  type MongoUser,
+  type MongoJoinRequest,
+  type MongoNotification,
+} from "./mongo";
 import * as erp from "./erpDb";
 import type { User } from "./types";
 
 function makeCaller(user: User | null) {
-  return appRouter.createCaller({ req: {} as never, res: { cookie: () => {}, clearCookie: () => {} } as never, user });
+  return appRouter.createCaller({
+    req: {} as never,
+    res: { cookie: () => {}, clearCookie: () => {} } as never,
+    user,
+  });
 }
 
 describe("NEXCORE Multi-Tenant Organization Onboarding & RBAC Suite", () => {
@@ -22,7 +33,7 @@ describe("NEXCORE Multi-Tenant Organization Onboarding & RBAC Suite", () => {
     await requireMongoDb();
   });
 
-  describe("Phase 2: Organization Registration & Creator Role Assignment", () => {
+  describe("Organization Registration & Creator Role Assignment", () => {
     it("successfully creates an organization and atomically assigns the creator as an active Admin", async () => {
       const slugA = `acme-consulting-${runId}`;
       const res = await makeCaller(null).auth.registerOrganization({
@@ -67,7 +78,7 @@ describe("NEXCORE Multi-Tenant Organization Onboarding & RBAC Suite", () => {
           adminName: "Imposter",
           adminEmail: `imposter.${runId}@test.com`,
           password: "Password123!",
-        }),
+        })
       ).rejects.toThrow(/already taken/i);
     });
 
@@ -101,9 +112,11 @@ describe("NEXCORE Multi-Tenant Organization Onboarding & RBAC Suite", () => {
     });
   });
 
-  describe("Phase 3: Organization Discovery & Employee Signup", () => {
+  describe("Organization Discovery & Employee Signup", () => {
     it("safe discovery search returns ONLY public identifier metadata without exposing private records or financials", async () => {
-      const searchResults = await makeCaller(null).organizations.search({ query: `acme-consulting-${runId}` });
+      const searchResults = await makeCaller(null).organizations.search({
+        query: `acme-consulting-${runId}`,
+      });
       expect(searchResults.length).toBeGreaterThanOrEqual(1);
       const match = searchResults.find(o => o.slug === orgA.slug);
       expect(match).toBeDefined();
@@ -147,28 +160,42 @@ describe("NEXCORE Multi-Tenant Organization Onboarding & RBAC Suite", () => {
     it("strictly blocks pending employee from accessing organization business data", async () => {
       const pendingCaller = makeCaller(employeeUser);
       // Protected data calls must fail
-      await expect(pendingCaller.consultants.list()).rejects.toThrow(/pending administrator approval/i);
-      await expect(pendingCaller.clients.list()).rejects.toThrow(/pending administrator approval/i);
-      await expect(pendingCaller.projects.list()).rejects.toThrow(/pending administrator approval/i);
-      await expect(pendingCaller.timeEntries.list({ page: 1, pageSize: 10 })).rejects.toThrow(/pending administrator approval/i);
-      await expect(pendingCaller.timeEntries.metrics({})).rejects.toThrow(/pending administrator approval/i);
+      await expect(pendingCaller.consultants.list()).rejects.toThrow(
+        /pending administrator approval/i
+      );
+      await expect(pendingCaller.clients.list()).rejects.toThrow(
+        /pending administrator approval/i
+      );
+      await expect(pendingCaller.projects.list()).rejects.toThrow(
+        /pending administrator approval/i
+      );
+      await expect(
+        pendingCaller.timeEntries.list({ page: 1, pageSize: 10 })
+      ).rejects.toThrow(/pending administrator approval/i);
+      await expect(pendingCaller.timeEntries.metrics({})).rejects.toThrow(
+        /pending administrator approval/i
+      );
     });
 
     it("prevents submitting duplicate active pending join request for same organization", async () => {
       await expect(
-        makeCaller(employeeUser).joinRequests.submit({ organizationId: orgA.id }),
+        makeCaller(employeeUser).joinRequests.submit({
+          organizationId: orgA.id,
+        })
       ).rejects.toThrow(/already have an active pending join request/i);
     });
   });
 
-  describe("Phase 4 & 6: Join Request Lifecycle & Persistent In-App Notifications", () => {
+  describe("Join Request Lifecycle & Persistent In-App Notifications", () => {
     let pendingRequestId: string;
 
     it("persists in-app notification to Organization A admin upon request submission", async () => {
       const adminCaller = makeCaller(adminA);
       const notifications = await adminCaller.notifications.list({ limit: 10 });
       expect(notifications.length).toBeGreaterThan(0);
-      const joinNotification = notifications.find(n => n.type === "JOIN_REQUEST_SUBMITTED");
+      const joinNotification = notifications.find(
+        n => n.type === "JOIN_REQUEST_SUBMITTED"
+      );
       expect(joinNotification).toBeDefined();
       expect(joinNotification?.title).toBe("New Organization Join Request");
       expect(joinNotification?.message).toContain("Edward Employee");
@@ -177,12 +204,16 @@ describe("NEXCORE Multi-Tenant Organization Onboarding & RBAC Suite", () => {
       expect(unread.count).toBeGreaterThanOrEqual(1);
 
       // Verify admin can mark notification as read
-      const markRes = await adminCaller.notifications.markAsRead({ id: joinNotification!.id });
+      const markRes = await adminCaller.notifications.markAsRead({
+        id: joinNotification!.id,
+      });
       expect(markRes.success).toBe(true);
     });
 
     it("organization admin can view pending join requests for their organization", async () => {
-      const requests = await makeCaller(adminA).joinRequests.list({ status: "PENDING" });
+      const requests = await makeCaller(adminA).joinRequests.list({
+        status: "PENDING",
+      });
       expect(requests.length).toBeGreaterThanOrEqual(1);
       const req = requests.find(r => r.userId === employeeUser.id);
       expect(req).toBeDefined();
@@ -198,7 +229,7 @@ describe("NEXCORE Multi-Tenant Organization Onboarding & RBAC Suite", () => {
         adminBCaller.joinRequests.approve({
           requestId: pendingRequestId,
           assignedRole: "consultant",
-        }),
+        })
       ).rejects.toThrow(/does not belong to your organization/i);
     });
 
@@ -213,11 +244,21 @@ describe("NEXCORE Multi-Tenant Organization Onboarding & RBAC Suite", () => {
       expect(approved.reviewedAt).toBeDefined();
 
       // Verify employee received persistent approval notification
-      const employeeCaller = makeCaller({ ...employeeUser, membershipStatus: "active", role: "consultant" });
-      const empNotifications = await employeeCaller.notifications.list({ limit: 5 });
-      const approvalNotice = empNotifications.find(n => n.type === "JOIN_REQUEST_APPROVED");
+      const employeeCaller = makeCaller({
+        ...employeeUser,
+        membershipStatus: "active",
+        role: "consultant",
+      });
+      const empNotifications = await employeeCaller.notifications.list({
+        limit: 5,
+      });
+      const approvalNotice = empNotifications.find(
+        n => n.type === "JOIN_REQUEST_APPROVED"
+      );
       expect(approvalNotice).toBeDefined();
-      expect(approvalNotice?.message).toContain("approved with role: consultant");
+      expect(approvalNotice?.message).toContain(
+        "approved with role: consultant"
+      );
     });
 
     it("concurrent or duplicate approval attempt on already-resolved request fails gracefully", async () => {
@@ -225,12 +266,12 @@ describe("NEXCORE Multi-Tenant Organization Onboarding & RBAC Suite", () => {
         makeCaller(adminA).joinRequests.approve({
           requestId: pendingRequestId,
           assignedRole: "consultant",
-        }),
+        })
       ).rejects.toThrow(/current status is APPROVED/i);
     });
   });
 
-  describe("Phase 5: Join Request Rejection Workflow", () => {
+  describe("Join Request Rejection Workflow", () => {
     let rejectedEmployee: User;
     let rejectionRequestId: string;
 
@@ -270,20 +311,29 @@ describe("NEXCORE Multi-Tenant Organization Onboarding & RBAC Suite", () => {
       });
 
       expect(rejected.status).toBe("REJECTED");
-      expect(rejected.rejectionReason).toBe("Role requirements not met for senior finance position.");
+      expect(rejected.rejectionReason).toBe(
+        "Role requirements not met for senior finance position."
+      );
 
       // Check rejection notification delivered to employee
-      const empNotifs = await makeCaller(rejectedEmployee).notifications.list({ limit: 5 });
+      const empNotifs = await makeCaller(rejectedEmployee).notifications.list({
+        limit: 5,
+      });
       const rejNotice = empNotifs.find(n => n.type === "JOIN_REQUEST_REJECTED");
       expect(rejNotice).toBeDefined();
       expect(rejNotice?.message).toContain("Role requirements not met");
 
       // Verify rejected employee remains blocked
-      await expect(makeCaller({ ...rejectedEmployee, membershipStatus: "rejected" }).consultants.list()).rejects.toThrow(/rejected/i);
+      await expect(
+        makeCaller({
+          ...rejectedEmployee,
+          membershipStatus: "rejected",
+        }).consultants.list()
+      ).rejects.toThrow(/rejected/i);
     });
   });
 
-  describe("Phase 7: Organization Data Isolation & Scoping", () => {
+  describe("Organization Data Isolation & Scoping", () => {
     let clientA: any;
     let clientB: any;
 
@@ -317,8 +367,10 @@ describe("NEXCORE Multi-Tenant Organization Onboarding & RBAC Suite", () => {
 
     it("Organization A admin direct record access to Organization B client is denied", async () => {
       await expect(
-        makeCaller(adminA).clients.get({ id: clientB.id }),
-      ).rejects.toThrow(/Cross-organization data access is strictly prohibited/i);
+        makeCaller(adminA).clients.get({ id: clientB.id })
+      ).rejects.toThrow(
+        /Cross-organization data access is strictly prohibited/i
+      );
     });
   });
 });

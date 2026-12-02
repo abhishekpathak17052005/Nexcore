@@ -17,9 +17,25 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { EmptyState, KpiCard, PageHeader, PanelHeader, StatusBadge } from "@/components/DashboardPrimitives";
+import {
+  EmptyState,
+  KpiCard,
+  PageHeader,
+  PanelHeader,
+  StatusBadge,
+} from "@/components/DashboardPrimitives";
 import { useAuth } from "@/contexts/AuthContext";
-import type { Client, Consultant, CurrencyCode, Expense, ExpenseCategory, ExpenseFormValues, ExpenseStatus, Project, ReportingPeriod } from "@/types";
+import type {
+  Client,
+  Consultant,
+  CurrencyCode,
+  Expense,
+  ExpenseCategory,
+  ExpenseFormValues,
+  ExpenseStatus,
+  Project,
+  ReportingPeriod,
+} from "@/types";
 import { formatCurrency, formatNumber } from "@/lib/calculations";
 import { backendErrorMessage } from "@/lib/backendService";
 import { trpc } from "@/lib/trpc";
@@ -32,9 +48,22 @@ interface ExpensesProps {
   projects: Project[];
 }
 
-const CATEGORIES: ExpenseCategory[] = ["Travel", "Meals", "Software", "Equipment", "Lodging", "Other"];
+const CATEGORIES: ExpenseCategory[] = [
+  "Travel",
+  "Meals",
+  "Software",
+  "Equipment",
+  "Lodging",
+  "Other",
+];
 
-export default function Expenses({ period, onPeriodChange, consultants, clients, projects }: ExpensesProps) {
+export default function Expenses({
+  period,
+  onPeriodChange,
+  consultants,
+  clients,
+  projects,
+}: ExpensesProps) {
   const { user, can } = useAuth();
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("All");
@@ -59,8 +88,13 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
     receiptUrl: "",
   });
 
-  const expensesQuery = trpc.expenses.list.useQuery({ pageSize: 100 }, { refetchInterval: 30000 });
-  const metricsQuery = trpc.expenses.metrics.useQuery(undefined, { refetchInterval: 30000 });
+  const expensesQuery = trpc.expenses.list.useQuery(
+    { pageSize: 100 },
+    { refetchInterval: 30000 }
+  );
+  const metricsQuery = trpc.expenses.metrics.useQuery(undefined, {
+    refetchInterval: 30000,
+  });
 
   const createMutation = trpc.expenses.create.useMutation();
   const updateMutation = trpc.expenses.update.useMutation();
@@ -75,11 +109,11 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
   const canApprove = can("expenses.approve");
 
   const filteredExpenses = useMemo(() => {
-    return expenses.filter((exp) => {
+    return expenses.filter(exp => {
       const q = query.trim().toLowerCase();
-      const client = clients.find((c) => c.id === exp.clientId);
-      const project = projects.find((p) => p.id === exp.projectId);
-      const consultant = consultants.find((c) => c.id === exp.consultantId);
+      const client = clients.find(c => c.id === exp.clientId);
+      const project = projects.find(p => p.id === exp.projectId);
+      const consultant = consultants.find(c => c.id === exp.consultantId);
 
       const matchesQuery =
         !q ||
@@ -88,17 +122,27 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
         (project?.name.toLowerCase().includes(q) ?? false) ||
         (consultant?.name.toLowerCase().includes(q) ?? false);
 
-      const matchesStatus = statusFilter === "All" || exp.status === statusFilter;
-      const matchesCategory = categoryFilter === "All" || exp.category === categoryFilter;
+      const matchesStatus =
+        statusFilter === "All" || exp.status === statusFilter;
+      const matchesCategory =
+        categoryFilter === "All" || exp.category === categoryFilter;
 
       return matchesQuery && matchesStatus && matchesCategory;
     });
-  }, [expenses, query, statusFilter, categoryFilter, clients, projects, consultants]);
+  }, [
+    expenses,
+    query,
+    statusFilter,
+    categoryFilter,
+    clients,
+    projects,
+    consultants,
+  ]);
 
   const openAddModal = () => {
     setEditingExpense(null);
     const defaultClient = clients[0];
-    const defaultProject = projects.find((p) => p.clientId === defaultClient?.id);
+    const defaultProject = projects.find(p => p.clientId === defaultClient?.id);
     setForm({
       consultantId: user?.consultantId ?? consultants[0]?.id ?? "",
       clientId: defaultClient?.id ?? "",
@@ -165,7 +209,10 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
       };
 
       if (editingExpense) {
-        await updateMutation.mutateAsync({ id: editingExpense.id, data: payload });
+        await updateMutation.mutateAsync({
+          id: editingExpense.id,
+          data: payload,
+        });
       } else {
         await createMutation.mutateAsync(payload);
       }
@@ -201,7 +248,10 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
   const handleReject = async () => {
     if (!rejectModalOpen || !rejectionReason.trim()) return;
     try {
-      await rejectMutation.mutateAsync({ id: rejectModalOpen, reason: rejectionReason.trim() });
+      await rejectMutation.mutateAsync({
+        id: rejectModalOpen,
+        reason: rejectionReason.trim(),
+      });
       await expensesQuery.refetch();
       await metricsQuery.refetch();
       setRejectModalOpen(null);
@@ -212,7 +262,8 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this expense record?")) return;
+    if (!confirm("Are you sure you want to delete this expense record?"))
+      return;
     try {
       await deleteMutation.mutateAsync({ id });
       await expensesQuery.refetch();
@@ -231,10 +282,21 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
           description="Track project disbursements, client-billable expenses, and practitioner reimbursement audit trails."
           actions={
             <div style={{ display: "flex", gap: "8px" }}>
-              <button type="button" className="button button-quiet" onClick={() => { void expensesQuery.refetch(); void metricsQuery.refetch(); }}>
+              <button
+                type="button"
+                className="button button-quiet"
+                onClick={() => {
+                  void expensesQuery.refetch();
+                  void metricsQuery.refetch();
+                }}
+              >
                 <RefreshCw size={14} /> Refresh
               </button>
-              <button type="button" className="button button-primary" onClick={openAddModal}>
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={openAddModal}
+              >
                 <Plus size={16} /> Record Expense
               </button>
             </div>
@@ -242,7 +304,14 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
         />
 
         {/* Expense KPI Summary Cards */}
-        <section className="kpi-grid" aria-label="Expense summary metrics" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", marginBottom: "24px" }}>
+        <section
+          className="kpi-grid"
+          aria-label="Expense summary metrics"
+          style={{
+            gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+            marginBottom: "24px",
+          }}
+        >
           <KpiCard
             label="Total Expenses"
             value={metrics ? String(metrics.totalCount) : "—"}
@@ -259,14 +328,20 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
           />
           <KpiCard
             label="Approved Reimbursable"
-            value={metrics ? formatCurrency(metrics.reimbursableTotal, true, "USD") : "—"}
+            value={
+              metrics
+                ? formatCurrency(metrics.reimbursableTotal, true, "USD")
+                : "—"
+            }
             detail="Consultant out-of-pocket claims"
             icon={<DollarSign size={17} />}
             accent="blue"
           />
           <KpiCard
             label="Approved Billable"
-            value={metrics ? formatCurrency(metrics.billableTotal, true, "USD") : "—"}
+            value={
+              metrics ? formatCurrency(metrics.billableTotal, true, "USD") : "—"
+            }
             detail="Eligible to invoice to clients"
             icon={<FileCheck size={17} />}
             accent="navy"
@@ -281,18 +356,33 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
             detail={`Showing ${filteredExpenses.length} of ${expenses.length} records`}
           />
 
-          <div style={{ display: "flex", gap: "12px", padding: "16px 20px", borderBottom: "1px solid #E2E8F0", flexWrap: "wrap", alignItems: "center" }}>
-            <label className="table-search" style={{ flex: 1, minWidth: "200px" }}>
+          <div
+            style={{
+              display: "flex",
+              gap: "12px",
+              padding: "16px 20px",
+              borderBottom: "1px solid #E2E8F0",
+              flexWrap: "wrap",
+              alignItems: "center",
+            }}
+          >
+            <label
+              className="table-search"
+              style={{ flex: 1, minWidth: "200px" }}
+            >
               <Search size={14} />
               <input
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={e => setQuery(e.target.value)}
                 placeholder="Search description, project, client..."
               />
             </label>
             <label className="select-control">
               <Filter size={14} />
-              <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+              <select
+                value={statusFilter}
+                onChange={e => setStatusFilter(e.target.value)}
+              >
                 <option value="All">All Statuses</option>
                 <option value="Draft">Draft</option>
                 <option value="Submitted">Submitted</option>
@@ -301,21 +391,38 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
               </select>
             </label>
             <label className="select-control">
-              <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+              <select
+                value={categoryFilter}
+                onChange={e => setCategoryFilter(e.target.value)}
+              >
                 <option value="All">All Categories</option>
-                {CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>{cat}</option>
+                {CATEGORIES.map(cat => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
                 ))}
               </select>
             </label>
           </div>
 
           {expensesQuery.isLoading ? (
-            <div style={{ padding: "40px", textAlign: "center", color: "#64748B" }}>Loading expenses...</div>
+            <div
+              style={{ padding: "40px", textAlign: "center", color: "#64748B" }}
+            >
+              Loading expenses...
+            </div>
           ) : filteredExpenses.length === 0 ? (
             <EmptyState
-              title={expenses.length ? "No expenses match your filters" : "No expenses recorded"}
-              description={expenses.length ? "Try clearing search or filters." : "Record your first project expense to begin disbursement tracking."}
+              title={
+                expenses.length
+                  ? "No expenses match your filters"
+                  : "No expenses recorded"
+              }
+              description={
+                expenses.length
+                  ? "Try clearing search or filters."
+                  : "Record your first project expense to begin disbursement tracking."
+              }
             />
           ) : (
             <div className="table-scroll">
@@ -334,17 +441,24 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredExpenses.map((exp) => {
-                    const client = clients.find((c) => c.id === exp.clientId);
-                    const project = projects.find((p) => p.id === exp.projectId);
-                    const consultant = consultants.find((c) => c.id === exp.consultantId);
+                  {filteredExpenses.map(exp => {
+                    const client = clients.find(c => c.id === exp.clientId);
+                    const project = projects.find(p => p.id === exp.projectId);
+                    const consultant = consultants.find(
+                      c => c.id === exp.consultantId
+                    );
                     const isOwner = user?.consultantId === exp.consultantId;
-                    const canEdit = (exp.status === "Draft" || exp.status === "Rejected") && (isOwner || user?.role === "admin");
-                    const canReviewExpense = canApprove && exp.status === "Submitted" && !isOwner;
+                    const canEdit =
+                      (exp.status === "Draft" || exp.status === "Rejected") &&
+                      (isOwner || user?.role === "admin");
+                    const canReviewExpense =
+                      canApprove && exp.status === "Submitted" && !isOwner;
 
                     return (
                       <tr key={exp.id}>
-                        <td style={{ fontSize: "13px", whiteSpace: "nowrap" }}>{exp.expenseDate}</td>
+                        <td style={{ fontSize: "13px", whiteSpace: "nowrap" }}>
+                          {exp.expenseDate}
+                        </td>
                         <td>
                           <strong>{consultant?.name ?? "Unknown"}</strong>
                         </td>
@@ -364,7 +478,13 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
                           </span>
                         </td>
                         <td>
-                          <div style={{ maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis" }}>
+                          <div
+                            style={{
+                              maxWidth: 220,
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                            }}
+                          >
                             <strong>{exp.description}</strong>
                           </div>
                           {exp.receiptUrl && (
@@ -372,33 +492,77 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
                               href={exp.receiptUrl}
                               target="_blank"
                               rel="noreferrer"
-                              style={{ fontSize: "11px", color: "#059669", display: "inline-flex", alignItems: "center", gap: 3, marginTop: 2 }}
+                              style={{
+                                fontSize: "11px",
+                                color: "#059669",
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: 3,
+                                marginTop: 2,
+                              }}
                             >
                               <ExternalLink size={10} /> View receipt
                             </a>
                           )}
                           {exp.rejectionReason && (
-                            <div style={{ fontSize: "11px", color: "#EF4444", marginTop: 2 }}>
+                            <div
+                              style={{
+                                fontSize: "11px",
+                                color: "#EF4444",
+                                marginTop: 2,
+                              }}
+                            >
                               Reason: {exp.rejectionReason}
                             </div>
                           )}
                         </td>
                         <td>
-                          <div><strong>{client?.name ?? "—"}</strong></div>
-                          <div style={{ fontSize: "11px", color: "#64748B" }}>{project?.name ?? "—"}</div>
+                          <div>
+                            <strong>{client?.name ?? "—"}</strong>
+                          </div>
+                          <div style={{ fontSize: "11px", color: "#64748B" }}>
+                            {project?.name ?? "—"}
+                          </div>
                         </td>
-                        <td className="revenue-cell" style={{ fontWeight: 700 }}>
+                        <td
+                          className="revenue-cell"
+                          style={{ fontWeight: 700 }}
+                        >
                           {formatCurrency(exp.amount, false, exp.currency)}
                         </td>
                         <td>
-                          <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
+                          <div
+                            style={{
+                              display: "flex",
+                              gap: "4px",
+                              flexWrap: "wrap",
+                            }}
+                          >
                             {exp.isBillable && (
-                              <span style={{ fontSize: "10px", padding: "1px 6px", borderRadius: 3, background: "#ECFDF5", color: "#065F46", fontWeight: 650 }}>
+                              <span
+                                style={{
+                                  fontSize: "10px",
+                                  padding: "1px 6px",
+                                  borderRadius: 3,
+                                  background: "#ECFDF5",
+                                  color: "#065F46",
+                                  fontWeight: 650,
+                                }}
+                              >
                                 Billable
                               </span>
                             )}
                             {exp.isReimbursable && (
-                              <span style={{ fontSize: "10px", padding: "1px 6px", borderRadius: 3, background: "#EFF6FF", color: "#1E40AF", fontWeight: 650 }}>
+                              <span
+                                style={{
+                                  fontSize: "10px",
+                                  padding: "1px 6px",
+                                  borderRadius: 3,
+                                  background: "#EFF6FF",
+                                  color: "#1E40AF",
+                                  fontWeight: 650,
+                                }}
+                              >
                                 Reimbursable
                               </span>
                             )}
@@ -410,17 +574,23 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
                               exp.status === "Approved"
                                 ? "success"
                                 : exp.status === "Submitted"
-                                ? "warning"
-                                : exp.status === "Rejected"
-                                ? "danger"
-                                : "neutral"
+                                  ? "warning"
+                                  : exp.status === "Rejected"
+                                    ? "danger"
+                                    : "neutral"
                             }
                           >
                             {exp.status}
                           </StatusBadge>
                         </td>
                         <td style={{ textAlign: "right" }}>
-                          <div style={{ display: "flex", gap: "6px", justifyContent: "flex-end" }}>
+                          <div
+                            style={{
+                              display: "flex",
+                              gap: "6px",
+                              justifyContent: "flex-end",
+                            }}
+                          >
                             {canEdit && (
                               <>
                                 <button
@@ -446,7 +616,10 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
                                   className="button button-quiet"
                                   onClick={() => handleDelete(exp.id)}
                                   title="Delete"
-                                  style={{ padding: "4px 8px", color: "#EF4444" }}
+                                  style={{
+                                    padding: "4px 8px",
+                                    color: "#EF4444",
+                                  }}
                                 >
                                   <Trash2 size={13} />
                                 </button>
@@ -459,7 +632,10 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
                                   className="button button-quiet"
                                   onClick={() => handleApprove(exp.id)}
                                   title="Approve expense"
-                                  style={{ color: "#059669", padding: "4px 8px" }}
+                                  style={{
+                                    color: "#059669",
+                                    padding: "4px 8px",
+                                  }}
                                 >
                                   <CheckCircle size={15} /> Approve
                                 </button>
@@ -468,7 +644,10 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
                                   className="button button-quiet"
                                   onClick={() => setRejectModalOpen(exp.id)}
                                   title="Reject expense"
-                                  style={{ color: "#EF4444", padding: "4px 8px" }}
+                                  style={{
+                                    color: "#EF4444",
+                                    padding: "4px 8px",
+                                  }}
                                 >
                                   <XCircle size={15} /> Reject
                                 </button>
@@ -490,57 +669,150 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
           <div className="drawer-scrim" onClick={() => setModalOpen(false)}>
             <div
               className="panel"
-              style={{ width: "520px", maxWidth: "90%", margin: "auto", padding: "24px", background: "#FFFFFF", borderRadius: "12px", boxShadow: "0 20px 40px rgba(0,0,0,0.2)" }}
-              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: "520px",
+                maxWidth: "90%",
+                margin: "auto",
+                padding: "24px",
+                background: "#FFFFFF",
+                borderRadius: "12px",
+                boxShadow: "0 20px 40px rgba(0,0,0,0.2)",
+              }}
+              onClick={e => e.stopPropagation()}
             >
-              <h2 style={{ fontSize: "18px", fontWeight: 700, margin: "0 0 6px" }}>
+              <h2
+                style={{ fontSize: "18px", fontWeight: 700, margin: "0 0 6px" }}
+              >
                 {editingExpense ? "Edit Expense" : "Record Project Expense"}
               </h2>
-              <p style={{ color: "#64748B", fontSize: "13px", margin: "0 0 16px" }}>
-                Record practitioner out-of-pocket spend or client project engagement disbursement.
+              <p
+                style={{
+                  color: "#64748B",
+                  fontSize: "13px",
+                  margin: "0 0 16px",
+                }}
+              >
+                Record practitioner out-of-pocket spend or client project
+                engagement disbursement.
               </p>
 
               {formError && (
-                <div style={{ background: "#FEF2F2", color: "#DC2626", padding: "10px 14px", borderRadius: 6, marginBottom: "16px", fontSize: "13px" }}>
+                <div
+                  style={{
+                    background: "#FEF2F2",
+                    color: "#DC2626",
+                    padding: "10px 14px",
+                    borderRadius: 6,
+                    marginBottom: "16px",
+                    fontSize: "13px",
+                  }}
+                >
                   {formError}
                 </div>
               )}
 
               <form onSubmit={handleSaveExpense}>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "12px" }}>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr 1fr",
+                    gap: "12px",
+                    marginBottom: "12px",
+                  }}
+                >
                   <div>
-                    <label style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>Expense Date</label>
+                    <label
+                      style={{
+                        display: "block",
+                        fontSize: "12px",
+                        fontWeight: 600,
+                        marginBottom: "4px",
+                      }}
+                    >
+                      Expense Date
+                    </label>
                     <input
                       type="date"
-                      style={{ width: "100%", padding: "8px 12px", border: "1px solid #CBD5E0", borderRadius: 6 }}
+                      style={{
+                        width: "100%",
+                        padding: "8px 12px",
+                        border: "1px solid #CBD5E0",
+                        borderRadius: 6,
+                      }}
                       value={form.expenseDate}
-                      onChange={(e) => setForm({ ...form, expenseDate: e.target.value })}
+                      onChange={e =>
+                        setForm({ ...form, expenseDate: e.target.value })
+                      }
                       required
                     />
                   </div>
                   <div>
-                    <label style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>Category</label>
-                    <select
-                      style={{ width: "100%", padding: "8px 12px", border: "1px solid #CBD5E0", borderRadius: 6 }}
-                      value={form.category}
-                      onChange={(e) => setForm({ ...form, category: e.target.value as ExpenseCategory })}
+                    <label
+                      style={{
+                        display: "block",
+                        fontSize: "12px",
+                        fontWeight: 600,
+                        marginBottom: "4px",
+                      }}
                     >
-                      {CATEGORIES.map((c) => (
-                        <option key={c} value={c}>{c}</option>
+                      Category
+                    </label>
+                    <select
+                      style={{
+                        width: "100%",
+                        padding: "8px 12px",
+                        border: "1px solid #CBD5E0",
+                        borderRadius: 6,
+                      }}
+                      value={form.category}
+                      onChange={e =>
+                        setForm({
+                          ...form,
+                          category: e.target.value as ExpenseCategory,
+                        })
+                      }
+                    >
+                      {CATEGORIES.map(c => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
                       ))}
                     </select>
                   </div>
                 </div>
 
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "12px" }}>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr 1fr",
+                    gap: "12px",
+                    marginBottom: "12px",
+                  }}
+                >
                   <div>
-                    <label style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>Client</label>
+                    <label
+                      style={{
+                        display: "block",
+                        fontSize: "12px",
+                        fontWeight: 600,
+                        marginBottom: "4px",
+                      }}
+                    >
+                      Client
+                    </label>
                     <select
-                      style={{ width: "100%", padding: "8px 12px", border: "1px solid #CBD5E0", borderRadius: 6 }}
+                      style={{
+                        width: "100%",
+                        padding: "8px 12px",
+                        border: "1px solid #CBD5E0",
+                        borderRadius: 6,
+                      }}
                       value={form.clientId}
-                      onChange={(e) => {
-                        const cl = clients.find((c) => c.id === e.target.value);
-                        const firstProject = projects.find((p) => p.clientId === e.target.value);
+                      onChange={e => {
+                        const cl = clients.find(c => c.id === e.target.value);
+                        const firstProject = projects.find(
+                          p => p.clientId === e.target.value
+                        );
                         setForm({
                           ...form,
                           clientId: e.target.value,
@@ -550,49 +822,111 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
                       }}
                       required
                     >
-                      {clients.map((c) => (
-                        <option key={c.id} value={c.id}>{c.name}</option>
+                      {clients.map(c => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
                       ))}
                     </select>
                   </div>
                   <div>
-                    <label style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>Project</label>
+                    <label
+                      style={{
+                        display: "block",
+                        fontSize: "12px",
+                        fontWeight: 600,
+                        marginBottom: "4px",
+                      }}
+                    >
+                      Project
+                    </label>
                     <select
-                      style={{ width: "100%", padding: "8px 12px", border: "1px solid #CBD5E0", borderRadius: 6 }}
+                      style={{
+                        width: "100%",
+                        padding: "8px 12px",
+                        border: "1px solid #CBD5E0",
+                        borderRadius: 6,
+                      }}
                       value={form.projectId}
-                      onChange={(e) => setForm({ ...form, projectId: e.target.value })}
+                      onChange={e =>
+                        setForm({ ...form, projectId: e.target.value })
+                      }
                       required
                     >
                       {projects
-                        .filter((p) => p.clientId === form.clientId)
-                        .map((p) => (
-                          <option key={p.id} value={p.id}>{p.name}</option>
+                        .filter(p => p.clientId === form.clientId)
+                        .map(p => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
                         ))}
                     </select>
                   </div>
                 </div>
 
-                <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: "12px", marginBottom: "12px" }}>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "2fr 1fr",
+                    gap: "12px",
+                    marginBottom: "12px",
+                  }}
+                >
                   <div>
-                    <label style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>Amount</label>
+                    <label
+                      style={{
+                        display: "block",
+                        fontSize: "12px",
+                        fontWeight: 600,
+                        marginBottom: "4px",
+                      }}
+                    >
+                      Amount
+                    </label>
                     <input
                       type="number"
                       step="0.01"
                       min="0.01"
                       placeholder="e.g. 149.50"
                       className="input-control"
-                      style={{ width: "100%", padding: "8px 12px", border: "1px solid #CBD5E0", borderRadius: 6 }}
+                      style={{
+                        width: "100%",
+                        padding: "8px 12px",
+                        border: "1px solid #CBD5E0",
+                        borderRadius: 6,
+                      }}
                       value={form.amount}
-                      onChange={(e) => setForm({ ...form, amount: e.target.value })}
+                      onChange={e =>
+                        setForm({ ...form, amount: e.target.value })
+                      }
                       required
                     />
                   </div>
                   <div>
-                    <label style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>Currency</label>
+                    <label
+                      style={{
+                        display: "block",
+                        fontSize: "12px",
+                        fontWeight: 600,
+                        marginBottom: "4px",
+                      }}
+                    >
+                      Currency
+                    </label>
                     <select
-                      style={{ width: "100%", padding: "8px 12px", border: "1px solid #CBD5E0", borderRadius: 6 }}
+                      style={{
+                        width: "100%",
+                        padding: "8px 12px",
+                        border: "1px solid #CBD5E0",
+                        borderRadius: 6,
+                      }}
                       value={form.currency}
-                      onChange={(e) => setForm({ ...form, currency: e.target.value as CurrencyCode })}
+                      onChange={e =>
+                        setForm({
+                          ...form,
+                          currency: e.target.value as CurrencyCode,
+                        })
+                      }
                     >
                       <option value="USD">USD ($)</option>
                       <option value="EUR">EUR (€)</option>
@@ -603,50 +937,121 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
                 </div>
 
                 <div style={{ marginBottom: "12px" }}>
-                  <label style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>Description</label>
+                  <label
+                    style={{
+                      display: "block",
+                      fontSize: "12px",
+                      fontWeight: 600,
+                      marginBottom: "4px",
+                    }}
+                  >
+                    Description
+                  </label>
                   <input
                     placeholder="e.g. Flight to client HQ for onsite architecture kickoff"
                     className="input-control"
-                    style={{ width: "100%", padding: "8px 12px", border: "1px solid #CBD5E0", borderRadius: 6 }}
+                    style={{
+                      width: "100%",
+                      padding: "8px 12px",
+                      border: "1px solid #CBD5E0",
+                      borderRadius: 6,
+                    }}
                     value={form.description}
-                    onChange={(e) => setForm({ ...form, description: e.target.value })}
+                    onChange={e =>
+                      setForm({ ...form, description: e.target.value })
+                    }
                     required
                   />
                 </div>
 
                 <div style={{ marginBottom: "16px" }}>
-                  <label style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>Receipt URL (Optional)</label>
+                  <label
+                    style={{
+                      display: "block",
+                      fontSize: "12px",
+                      fontWeight: 600,
+                      marginBottom: "4px",
+                    }}
+                  >
+                    Receipt URL (Optional)
+                  </label>
                   <input
                     type="url"
                     placeholder="https://drive.google.com/... or receipt link"
                     className="input-control"
-                    style={{ width: "100%", padding: "8px 12px", border: "1px solid #CBD5E0", borderRadius: 6 }}
+                    style={{
+                      width: "100%",
+                      padding: "8px 12px",
+                      border: "1px solid #CBD5E0",
+                      borderRadius: 6,
+                    }}
                     value={form.receiptUrl ?? ""}
-                    onChange={(e) => setForm({ ...form, receiptUrl: e.target.value })}
+                    onChange={e =>
+                      setForm({ ...form, receiptUrl: e.target.value })
+                    }
                   />
                 </div>
 
-                <div style={{ display: "flex", gap: "20px", marginBottom: "20px", padding: "12px", background: "#F8FAFC", borderRadius: 6 }}>
-                  <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "13px", cursor: "pointer" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    gap: "20px",
+                    marginBottom: "20px",
+                    padding: "12px",
+                    background: "#F8FAFC",
+                    borderRadius: 6,
+                  }}
+                >
+                  <label
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      fontSize: "13px",
+                      cursor: "pointer",
+                    }}
+                  >
                     <input
                       type="checkbox"
                       checked={form.isBillable}
-                      onChange={(e) => setForm({ ...form, isBillable: e.target.checked })}
+                      onChange={e =>
+                        setForm({ ...form, isBillable: e.target.checked })
+                      }
                     />
                     <strong>Billable to Client</strong>
                   </label>
-                  <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "13px", cursor: "pointer" }}>
+                  <label
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      fontSize: "13px",
+                      cursor: "pointer",
+                    }}
+                  >
                     <input
                       type="checkbox"
                       checked={form.isReimbursable}
-                      onChange={(e) => setForm({ ...form, isReimbursable: e.target.checked })}
+                      onChange={e =>
+                        setForm({ ...form, isReimbursable: e.target.checked })
+                      }
                     />
                     <strong>Reimbursable to Consultant</strong>
                   </label>
                 </div>
 
-                <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px" }}>
-                  <button type="button" className="button button-quiet" onClick={() => setModalOpen(false)}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "flex-end",
+                    gap: "10px",
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="button button-quiet"
+                    onClick={() => setModalOpen(false)}
+                  >
                     Cancel
                   </button>
                   <button type="submit" className="button button-primary">
@@ -660,25 +1065,66 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
 
         {/* Reject Modal */}
         {rejectModalOpen && (
-          <div className="drawer-scrim" onClick={() => setRejectModalOpen(null)}>
+          <div
+            className="drawer-scrim"
+            onClick={() => setRejectModalOpen(null)}
+          >
             <div
               className="panel"
-              style={{ width: "420px", maxWidth: "90%", margin: "auto", padding: "20px", background: "#FFFFFF", borderRadius: "10px" }}
-              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: "420px",
+                maxWidth: "90%",
+                margin: "auto",
+                padding: "20px",
+                background: "#FFFFFF",
+                borderRadius: "10px",
+              }}
+              onClick={e => e.stopPropagation()}
             >
-              <h3 style={{ margin: "0 0 8px", fontSize: "16px", color: "#DC2626" }}>Reject Expense Claim</h3>
-              <p style={{ margin: "0 0 12px", fontSize: "13px", color: "#64748B" }}>
-                Provide a justification reason for the practitioner compliance audit log.
+              <h3
+                style={{
+                  margin: "0 0 8px",
+                  fontSize: "16px",
+                  color: "#DC2626",
+                }}
+              >
+                Reject Expense Claim
+              </h3>
+              <p
+                style={{
+                  margin: "0 0 12px",
+                  fontSize: "13px",
+                  color: "#64748B",
+                }}
+              >
+                Provide a justification reason for the practitioner compliance
+                audit log.
               </p>
               <textarea
                 rows={3}
-                style={{ width: "100%", padding: "8px 12px", border: "1px solid #CBD5E0", borderRadius: 6, marginBottom: "16px" }}
+                style={{
+                  width: "100%",
+                  padding: "8px 12px",
+                  border: "1px solid #CBD5E0",
+                  borderRadius: 6,
+                  marginBottom: "16px",
+                }}
                 placeholder="e.g. Missing tax invoice receipt / Out of scope for project policy"
                 value={rejectionReason}
-                onChange={(e) => setRejectionReason(e.target.value)}
+                onChange={e => setRejectionReason(e.target.value)}
               />
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
-                <button type="button" className="button button-quiet" onClick={() => setRejectModalOpen(null)}>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "flex-end",
+                  gap: "8px",
+                }}
+              >
+                <button
+                  type="button"
+                  className="button button-quiet"
+                  onClick={() => setRejectModalOpen(null)}
+                >
                   Cancel
                 </button>
                 <button

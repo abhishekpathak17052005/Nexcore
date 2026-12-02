@@ -22,7 +22,7 @@ class SessionService {
   private parseCookies(cookieHeader: string | undefined): Map<string, string> {
     if (!cookieHeader) return new Map();
     const entries = Object.entries(parseCookieHeader(cookieHeader)).filter(
-      (entry): entry is [string, string] => typeof entry[1] === "string",
+      (entry): entry is [string, string] => typeof entry[1] === "string"
     );
     return new Map(entries);
   }
@@ -30,14 +30,20 @@ class SessionService {
   private getSessionSecret() {
     const secret = ENV.cookieSecret;
     if (!secret) {
-      throw new Error("SESSION_SECRET is required to sign and verify session tokens.");
+      throw new Error(
+        "SESSION_SECRET is required to sign and verify session tokens."
+      );
     }
     return new TextEncoder().encode(secret);
   }
 
   async createSessionToken(
     openId: string,
-    options: { expiresInMs?: number; name?: string; sessionVersion?: number } = {},
+    options: {
+      expiresInMs?: number;
+      name?: string;
+      sessionVersion?: number;
+    } = {}
   ): Promise<string> {
     return this.signSession(
       {
@@ -46,13 +52,13 @@ class SessionService {
         name: options.name || "",
         sessionVersion: options.sessionVersion ?? 0,
       },
-      options,
+      options
     );
   }
 
   async signSession(
     payload: SessionPayload,
-    options: { expiresInMs?: number } = {},
+    options: { expiresInMs?: number } = {}
   ): Promise<string> {
     const issuedAt = Date.now();
     const expiresInMs = options.expiresInMs ?? ONE_DAY_MS;
@@ -70,17 +76,29 @@ class SessionService {
   }
 
   async verifySession(
-    cookieValue: string | undefined | null,
+    cookieValue: string | undefined | null
   ): Promise<SessionPayload | null> {
     if (!cookieValue) return null;
 
     try {
-      const { payload } = await jwtVerify(cookieValue, this.getSessionSecret(), {
-        algorithms: ["HS256"],
-      });
-      const { openId, appId, name, sessionVersion } = payload as Record<string, unknown>;
+      const { payload } = await jwtVerify(
+        cookieValue,
+        this.getSessionSecret(),
+        {
+          algorithms: ["HS256"],
+        }
+      );
+      const { openId, appId, name, sessionVersion } = payload as Record<
+        string,
+        unknown
+      >;
 
-      if (!isNonEmptyString(openId) || !isNonEmptyString(appId) || appId !== ENV.appId || typeof name !== "string") {
+      if (
+        !isNonEmptyString(openId) ||
+        !isNonEmptyString(appId) ||
+        appId !== ENV.appId ||
+        typeof name !== "string"
+      ) {
         return null;
       }
 
@@ -88,7 +106,8 @@ class SessionService {
         openId,
         appId,
         name,
-        sessionVersion: typeof sessionVersion === "number" ? sessionVersion : undefined,
+        sessionVersion:
+          typeof sessionVersion === "number" ? sessionVersion : undefined,
       };
     } catch {
       return null;
@@ -116,9 +135,14 @@ class SessionService {
       throw ForbiddenError("User not found");
     }
     if (user.status === "disabled") {
-      throw ForbiddenError("Account is disabled. Please contact your administrator.");
+      throw ForbiddenError(
+        "Account is disabled. Please contact your administrator."
+      );
     }
-    if (session.sessionVersion !== undefined && (user.sessionVersion ?? 0) !== session.sessionVersion) {
+    if (
+      session.sessionVersion !== undefined &&
+      (user.sessionVersion ?? 0) !== session.sessionVersion
+    ) {
       throw ForbiddenError("Session invalidated. Please log in again.");
     }
 

@@ -21,7 +21,12 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { EmptyState, PageHeader, PanelHeader, StatusBadge } from "@/components/DashboardPrimitives";
+import {
+  EmptyState,
+  PageHeader,
+  PanelHeader,
+  StatusBadge,
+} from "@/components/DashboardPrimitives";
 import { useAuth } from "@/contexts/AuthContext";
 import { trpc, type RouterOutputs } from "@/lib/trpc";
 import type { Client, Project, ReportingPeriod, CurrencyCode } from "@/types";
@@ -38,7 +43,12 @@ interface InvoicesProps {
   projects: Project[];
 }
 
-export default function Invoices({ period, onPeriodChange, clients, projects }: InvoicesProps) {
+export default function Invoices({
+  period,
+  onPeriodChange,
+  clients,
+  projects,
+}: InvoicesProps) {
   const { can, user } = useAuth();
   const canManage = can("clients.manage");
   const canRead = can("clients.read");
@@ -51,12 +61,16 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
   // Modals state
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showGenerateModal, setShowGenerateModal] = useState(false);
-  const [previewInvoice, setPreviewInvoice] = useState<InvoiceRecord | null>(null);
+  const [previewInvoice, setPreviewInvoice] = useState<InvoiceRecord | null>(
+    null
+  );
 
   // Manual create form state
   const [createClientId, setCreateClientId] = useState("");
   const [createProjectId, setCreateProjectId] = useState("");
-  const [createIssueDate, setCreateIssueDate] = useState(new Date().toISOString().split("T")[0]);
+  const [createIssueDate, setCreateIssueDate] = useState(
+    new Date().toISOString().split("T")[0]
+  );
   const [createDueDate, setCreateDueDate] = useState(
     new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0]
   );
@@ -64,8 +78,20 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
   const [createTaxPercent, setCreateTaxPercent] = useState<number>(0);
   const [createTerms, setCreateTerms] = useState("Net 30");
   const [createNotes, setCreateNotes] = useState("");
-  const [createItems, setCreateItems] = useState<Array<{ description: string; hours?: number; rate?: number; amount: number }>>([
-    { description: "Consulting & Advisory Services", hours: 40, rate: 150, amount: 6000 },
+  const [createItems, setCreateItems] = useState<
+    Array<{
+      description: string;
+      hours?: number;
+      rate?: number;
+      amount: number;
+    }>
+  >([
+    {
+      description: "Consulting & Advisory Services",
+      hours: 40,
+      rate: 150,
+      amount: 6000,
+    },
   ]);
 
   // Generate from time form state
@@ -74,8 +100,12 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
   const [genFromDate, setGenFromDate] = useState(
     new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0]
   );
-  const [genToDate, setGenToDate] = useState(new Date().toISOString().split("T")[0]);
-  const [genIssueDate, setGenIssueDate] = useState(new Date().toISOString().split("T")[0]);
+  const [genToDate, setGenToDate] = useState(
+    new Date().toISOString().split("T")[0]
+  );
+  const [genIssueDate, setGenIssueDate] = useState(
+    new Date().toISOString().split("T")[0]
+  );
   const [genDueDate, setGenDueDate] = useState(
     new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0]
   );
@@ -87,7 +117,10 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
   const invoicesQuery = trpc.invoices.list.useQuery(
     {
       clientId: selectedClient !== "All" ? selectedClient : undefined,
-      status: selectedStatus !== "All" ? (selectedStatus as InvoiceStatus) : undefined,
+      status:
+        selectedStatus !== "All"
+          ? (selectedStatus as InvoiceStatus)
+          : undefined,
       query: searchQuery.trim() || undefined,
       page: 1,
       pageSize: 100,
@@ -95,43 +128,51 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
     { enabled: canRead }
   );
 
-  const metricsQuery = trpc.invoices.metrics.useQuery(undefined, { enabled: canRead });
-  const orgQuery = trpc.organizations.current.useQuery(undefined, { enabled: !!user?.organizationId });
+  const metricsQuery = trpc.invoices.metrics.useQuery(undefined, {
+    enabled: canRead,
+  });
+  const orgQuery = trpc.organizations.current.useQuery(undefined, {
+    enabled: !!user?.organizationId,
+  });
 
   const createMutation = trpc.invoices.create.useMutation({
-    onSuccess: (data) => {
+    onSuccess: data => {
       toast.success(`Invoice ${data.invoiceNumber} created in Draft.`);
       setShowCreateModal(false);
       utils.invoices.list.invalidate();
       utils.invoices.metrics.invalidate();
     },
-    onError: (err) => {
+    onError: err => {
       toast.error(err.message || "Failed to create invoice.");
     },
   });
 
   const generateMutation = trpc.invoices.generateFromTime.useMutation({
-    onSuccess: (data) => {
-      toast.success(`Invoice ${data.invoiceNumber} generated with ${data.items.length} line items.`);
+    onSuccess: data => {
+      toast.success(
+        `Invoice ${data.invoiceNumber} generated with ${data.items.length} line items.`
+      );
       setShowGenerateModal(false);
       utils.invoices.list.invalidate();
       utils.invoices.metrics.invalidate();
     },
-    onError: (err) => {
+    onError: err => {
       toast.error(err.message || "Failed to generate invoice.");
     },
   });
 
   const updateStatusMutation = trpc.invoices.updateStatus.useMutation({
-    onSuccess: (data) => {
-      toast.success(`Invoice ${data.invoiceNumber} status set to ${data.status}.`);
+    onSuccess: data => {
+      toast.success(
+        `Invoice ${data.invoiceNumber} status set to ${data.status}.`
+      );
       utils.invoices.list.invalidate();
       utils.invoices.metrics.invalidate();
       if (previewInvoice?.id === data.id) {
         setPreviewInvoice(data);
       }
     },
-    onError: (err) => {
+    onError: err => {
       toast.error(err.message || "Failed to update invoice status.");
     },
   });
@@ -143,7 +184,7 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
       utils.invoices.metrics.invalidate();
       setPreviewInvoice(null);
     },
-    onError: (err) => {
+    onError: err => {
       toast.error(err.message || "Failed to delete invoice.");
     },
   });
@@ -158,9 +199,11 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
   };
 
   const filteredInvoices = useMemo(() => {
-    return invoices.filter((inv) => {
-      if (selectedClient !== "All" && inv.clientId !== selectedClient) return false;
-      if (selectedStatus !== "All" && inv.status !== selectedStatus) return false;
+    return invoices.filter(inv => {
+      if (selectedClient !== "All" && inv.clientId !== selectedClient)
+        return false;
+      if (selectedStatus !== "All" && inv.status !== selectedStatus)
+        return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matchNum = inv.invoiceNumber.toLowerCase().includes(q);
@@ -174,12 +217,15 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
 
   // Form helper: add item
   const handleAddItem = () => {
-    setCreateItems((prev) => [...prev, { description: "", hours: 1, rate: 100, amount: 100 }]);
+    setCreateItems(prev => [
+      ...prev,
+      { description: "", hours: 1, rate: 100, amount: 100 },
+    ]);
   };
 
   // Form helper: update item
   const handleUpdateItem = (index: number, field: string, val: any) => {
-    setCreateItems((prev) => {
+    setCreateItems(prev => {
       const copy = [...prev];
       const item = { ...copy[index], [field]: val };
       if (field === "hours" || field === "rate") {
@@ -193,11 +239,16 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
   };
 
   const handleRemoveItem = (index: number) => {
-    setCreateItems((prev) => prev.filter((_, i) => i !== index));
+    setCreateItems(prev => prev.filter((_, i) => i !== index));
   };
 
-  const createSubtotal = createItems.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
-  const createTaxAmount = Math.round(createSubtotal * (Number(createTaxPercent || 0) / 100) * 100) / 100;
+  const createSubtotal = createItems.reduce(
+    (sum, item) => sum + (Number(item.amount) || 0),
+    0
+  );
+  const createTaxAmount =
+    Math.round(createSubtotal * (Number(createTaxPercent || 0) / 100) * 100) /
+    100;
   const createTotal = createSubtotal + createTaxAmount;
 
   const handlePrint = () => {
@@ -234,7 +285,11 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
                 <button
                   type="button"
                   className="button button-quiet"
-                  style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "6px",
+                  }}
                   onClick={() => setShowGenerateModal(true)}
                 >
                   <Zap size={15} color="#047857" />
@@ -243,7 +298,11 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
                 <button
                   type="button"
                   className="button button-primary"
-                  style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "6px",
+                  }}
                   onClick={() => setShowCreateModal(true)}
                 >
                   <Plus size={15} />
@@ -256,12 +315,29 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
 
         {/* Currency Switcher & Financial Metrics */}
         <section style={{ marginBottom: "24px" }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "12px", flexWrap: "wrap", gap: "10px" }}>
-            <span style={{ fontSize: "12px", fontWeight: 700, color: "#64748B", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: "12px",
+              flexWrap: "wrap",
+              gap: "10px",
+            }}
+          >
+            <span
+              style={{
+                fontSize: "12px",
+                fontWeight: 700,
+                color: "#64748B",
+                textTransform: "uppercase",
+                letterSpacing: "0.05em",
+              }}
+            >
               Financial Currency Ledger
             </span>
             <div style={{ display: "flex", gap: "6px" }}>
-              {(["USD", "EUR", "GBP", "INR"] as CurrencyCode[]).map((c) => (
+              {(["USD", "EUR", "GBP", "INR"] as CurrencyCode[]).map(c => (
                 <button
                   key={c}
                   type="button"
@@ -271,7 +347,10 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
                     borderRadius: "20px",
                     fontSize: "12px",
                     fontWeight: 700,
-                    border: selectedCurrency === c ? "1.5px solid #047857" : "1px solid #CBD5E1",
+                    border:
+                      selectedCurrency === c
+                        ? "1.5px solid #047857"
+                        : "1px solid #CBD5E1",
                     background: selectedCurrency === c ? "#ECFDF5" : "#FFFFFF",
                     color: selectedCurrency === c ? "#047857" : "#475569",
                     cursor: "pointer",
@@ -284,41 +363,84 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px" }}>
-            <div className="panel stat-card" style={{ borderLeft: "4px solid #047857" }}>
-              <span className="stat-label">Total Invoiced ({selectedCurrency})</span>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+              gap: "16px",
+            }}
+          >
+            <div
+              className="panel stat-card"
+              style={{ borderLeft: "4px solid #047857" }}
+            >
+              <span className="stat-label">
+                Total Invoiced ({selectedCurrency})
+              </span>
               <strong className="stat-value" style={{ color: "#0F172A" }}>
-                {formatCurrency(currentCurrencyMetrics.totalInvoiced, false, selectedCurrency)}
+                {formatCurrency(
+                  currentCurrencyMetrics.totalInvoiced,
+                  false,
+                  selectedCurrency
+                )}
               </strong>
               <small style={{ color: "#64748B", fontSize: "11px" }}>
-                {metrics?.counts.paid ?? 0} paid · {metrics?.counts.sent ?? 0} open
+                {metrics?.counts.paid ?? 0} paid · {metrics?.counts.sent ?? 0}{" "}
+                open
               </small>
             </div>
 
-            <div className="panel stat-card" style={{ borderLeft: "4px solid #10B981" }}>
+            <div
+              className="panel stat-card"
+              style={{ borderLeft: "4px solid #10B981" }}
+            >
               <span className="stat-label">Collected Payments</span>
               <strong className="stat-value" style={{ color: "#047857" }}>
-                {formatCurrency(currentCurrencyMetrics.totalPaid, false, selectedCurrency)}
+                {formatCurrency(
+                  currentCurrencyMetrics.totalPaid,
+                  false,
+                  selectedCurrency
+                )}
               </strong>
-              <small style={{ color: "#10B981", fontSize: "11px", fontWeight: 700 }}>
+              <small
+                style={{ color: "#10B981", fontSize: "11px", fontWeight: 700 }}
+              >
                 {metrics?.counts.paid ?? 0} invoices settled
               </small>
             </div>
 
-            <div className="panel stat-card" style={{ borderLeft: "4px solid #2563EB" }}>
+            <div
+              className="panel stat-card"
+              style={{ borderLeft: "4px solid #2563EB" }}
+            >
               <span className="stat-label">Outstanding Balance</span>
               <strong className="stat-value" style={{ color: "#1D4ED8" }}>
-                {formatCurrency(currentCurrencyMetrics.totalOutstanding, false, selectedCurrency)}
+                {formatCurrency(
+                  currentCurrencyMetrics.totalOutstanding,
+                  false,
+                  selectedCurrency
+                )}
               </strong>
-              <small style={{ color: "#64748B", fontSize: "11px" }}>Awaiting client remittance</small>
+              <small style={{ color: "#64748B", fontSize: "11px" }}>
+                Awaiting client remittance
+              </small>
             </div>
 
-            <div className="panel stat-card" style={{ borderLeft: "4px solid #E11D48" }}>
+            <div
+              className="panel stat-card"
+              style={{ borderLeft: "4px solid #E11D48" }}
+            >
               <span className="stat-label">Overdue Invoices</span>
               <strong className="stat-value" style={{ color: "#E11D48" }}>
-                {formatCurrency(currentCurrencyMetrics.totalOverdue, false, selectedCurrency)}
+                {formatCurrency(
+                  currentCurrencyMetrics.totalOverdue,
+                  false,
+                  selectedCurrency
+                )}
               </strong>
-              <small style={{ color: "#E11D48", fontSize: "11px", fontWeight: 700 }}>
+              <small
+                style={{ color: "#E11D48", fontSize: "11px", fontWeight: 700 }}
+              >
                 {metrics?.counts.overdue ?? 0} past payment deadline
               </small>
             </div>
@@ -333,23 +455,41 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
             detail="Audited invoices with rate locks and printable statements"
           />
 
-          <div style={{ display: "flex", gap: "12px", padding: "0 20px 18px", flexWrap: "wrap", alignItems: "center", borderBottom: "1px solid #F1F5F9" }}>
-            <label className="table-search" style={{ flex: 1, minWidth: "200px" }}>
+          <div
+            style={{
+              display: "flex",
+              gap: "12px",
+              padding: "0 20px 18px",
+              flexWrap: "wrap",
+              alignItems: "center",
+              borderBottom: "1px solid #F1F5F9",
+            }}
+          >
+            <label
+              className="table-search"
+              style={{ flex: 1, minWidth: "200px" }}
+            >
               <Search size={15} />
               <input
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={e => setSearchQuery(e.target.value)}
                 placeholder="Search by invoice #, client, or project..."
               />
             </label>
 
             <select
               value={selectedClient}
-              onChange={(e) => setSelectedClient(e.target.value)}
-              style={{ padding: "8px 12px", borderRadius: "8px", border: "1px solid #CBD5E1", fontSize: "13px", background: "#FFFFFF" }}
+              onChange={e => setSelectedClient(e.target.value)}
+              style={{
+                padding: "8px 12px",
+                borderRadius: "8px",
+                border: "1px solid #CBD5E1",
+                fontSize: "13px",
+                background: "#FFFFFF",
+              }}
             >
               <option value="All">All Clients</option>
-              {clients.map((c) => (
+              {clients.map(c => (
                 <option key={c.id} value={c.id}>
                   {c.name}
                 </option>
@@ -358,8 +498,14 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
 
             <select
               value={selectedStatus}
-              onChange={(e) => setSelectedStatus(e.target.value)}
-              style={{ padding: "8px 12px", borderRadius: "8px", border: "1px solid #CBD5E1", fontSize: "13px", background: "#FFFFFF" }}
+              onChange={e => setSelectedStatus(e.target.value)}
+              style={{
+                padding: "8px 12px",
+                borderRadius: "8px",
+                border: "1px solid #CBD5E1",
+                fontSize: "13px",
+                background: "#FFFFFF",
+              }}
             >
               <option value="All">All Statuses</option>
               <option value="Draft">Draft</option>
@@ -372,8 +518,14 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
 
           {/* Table */}
           {invoicesQuery.isLoading ? (
-            <div style={{ padding: "40px", textAlign: "center", color: "#64748B" }}>
-              <RefreshCw size={20} className="spin" style={{ margin: "0 auto 8px" }} />
+            <div
+              style={{ padding: "40px", textAlign: "center", color: "#64748B" }}
+            >
+              <RefreshCw
+                size={20}
+                className="spin"
+                style={{ margin: "0 auto 8px" }}
+              />
               Loading invoices...
             </div>
           ) : filteredInvoices.length === 0 ? (
@@ -389,7 +541,10 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
             </div>
           ) : (
             <div className="table-scroll">
-              <table className="directory-table" style={{ width: "100%", fontSize: "13px" }}>
+              <table
+                className="directory-table"
+                style={{ width: "100%", fontSize: "13px" }}
+              >
                 <thead>
                   <tr>
                     <th>Invoice #</th>
@@ -402,7 +557,7 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredInvoices.map((inv) => (
+                  {filteredInvoices.map(inv => (
                     <tr key={inv.id}>
                       <td>
                         <button
@@ -427,7 +582,13 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
                       <td>
                         <strong>{inv.clientName || "Client"}</strong>
                         {inv.projectName && (
-                          <span style={{ display: "block", fontSize: "11px", color: "#64748B" }}>
+                          <span
+                            style={{
+                              display: "block",
+                              fontSize: "11px",
+                              color: "#64748B",
+                            }}
+                          >
                             {inv.projectName}
                           </span>
                         )}
@@ -435,13 +596,28 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
                       <td style={{ color: "#475569" }}>{inv.issueDate}</td>
                       <td style={{ color: "#475569" }}>{inv.dueDate}</td>
                       <td>
-                        <StatusBadge tone={getStatusBadgeTone(inv.status)}>{inv.status}</StatusBadge>
+                        <StatusBadge tone={getStatusBadgeTone(inv.status)}>
+                          {inv.status}
+                        </StatusBadge>
                       </td>
-                      <td style={{ textAlign: "right", fontWeight: 750, color: "#0F172A", fontSize: "14px" }}>
+                      <td
+                        style={{
+                          textAlign: "right",
+                          fontWeight: 750,
+                          color: "#0F172A",
+                          fontSize: "14px",
+                        }}
+                      >
                         {formatCurrency(inv.total, false, inv.currency)}
                       </td>
                       <td style={{ textAlign: "right" }}>
-                        <div style={{ display: "inline-flex", gap: "6px", alignItems: "center" }}>
+                        <div
+                          style={{
+                            display: "inline-flex",
+                            gap: "6px",
+                            alignItems: "center",
+                          }}
+                        >
                           <button
                             type="button"
                             className="button button-quiet"
@@ -456,34 +632,63 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
                             <button
                               type="button"
                               className="button button-quiet"
-                              style={{ padding: "4px 8px", fontSize: "12px", color: "#1D4ED8" }}
-                              onClick={() => updateStatusMutation.mutate({ id: inv.id, status: "Sent" })}
+                              style={{
+                                padding: "4px 8px",
+                                fontSize: "12px",
+                                color: "#1D4ED8",
+                              }}
+                              onClick={() =>
+                                updateStatusMutation.mutate({
+                                  id: inv.id,
+                                  status: "Sent",
+                                })
+                              }
                               disabled={updateStatusMutation.isPending}
                             >
                               Send
                             </button>
                           )}
 
-                          {canManage && (inv.status === "Sent" || inv.status === "Overdue") && (
-                            <button
-                              type="button"
-                              className="button button-quiet"
-                              style={{ padding: "4px 8px", fontSize: "12px", color: "#047857", fontWeight: 700 }}
-                              onClick={() => updateStatusMutation.mutate({ id: inv.id, status: "Paid" })}
-                              disabled={updateStatusMutation.isPending}
-                            >
-                              <CheckCircle2 size={13} /> Mark Paid
-                            </button>
-                          )}
+                          {canManage &&
+                            (inv.status === "Sent" ||
+                              inv.status === "Overdue") && (
+                              <button
+                                type="button"
+                                className="button button-quiet"
+                                style={{
+                                  padding: "4px 8px",
+                                  fontSize: "12px",
+                                  color: "#047857",
+                                  fontWeight: 700,
+                                }}
+                                onClick={() =>
+                                  updateStatusMutation.mutate({
+                                    id: inv.id,
+                                    status: "Paid",
+                                  })
+                                }
+                                disabled={updateStatusMutation.isPending}
+                              >
+                                <CheckCircle2 size={13} /> Mark Paid
+                              </button>
+                            )}
 
                           {canManage && inv.status === "Draft" && (
                             <button
                               type="button"
                               className="button button-quiet"
-                              style={{ padding: "4px 8px", fontSize: "12px", color: "#E11D48" }}
+                              style={{
+                                padding: "4px 8px",
+                                fontSize: "12px",
+                                color: "#E11D48",
+                              }}
                               title="Delete Draft"
                               onClick={() => {
-                                if (window.confirm(`Delete draft ${inv.invoiceNumber}?`)) {
+                                if (
+                                  window.confirm(
+                                    `Delete draft ${inv.invoiceNumber}?`
+                                  )
+                                ) {
                                   deleteMutation.mutate({ id: inv.id });
                                 }
                               }}
@@ -501,32 +706,52 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
           )}
         </article>
 
-        {/* ========================================================================= */}
-        {/* MANUAL CREATE INVOICE MODAL                                              */}
-        {/* ========================================================================= */}
         {showCreateModal && (
-          <div className="auth-modal-overlay" onClick={() => setShowCreateModal(false)}>
+          <div
+            className="auth-modal-overlay"
+            onClick={() => setShowCreateModal(false)}
+          >
             <div
               className="auth-modal-card"
-              style={{ maxWidth: "720px", maxHeight: "90vh", overflowY: "auto" }}
-              onClick={(e) => e.stopPropagation()}
+              style={{
+                maxWidth: "720px",
+                maxHeight: "90vh",
+                overflowY: "auto",
+              }}
+              onClick={e => e.stopPropagation()}
             >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginBottom: "16px",
+                }}
+              >
                 <div>
-                  <h3 style={{ margin: 0, fontSize: "18px", fontWeight: 800 }}>Create New Invoice</h3>
-                  <small style={{ color: "#64748B" }}>Create a manual invoice with custom line items</small>
+                  <h3 style={{ margin: 0, fontSize: "18px", fontWeight: 800 }}>
+                    Create New Invoice
+                  </h3>
+                  <small style={{ color: "#64748B" }}>
+                    Create a manual invoice with custom line items
+                  </small>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  style={{ background: "transparent", border: "none", cursor: "pointer", color: "#64748B" }}
+                  style={{
+                    background: "transparent",
+                    border: "none",
+                    cursor: "pointer",
+                    color: "#64748B",
+                  }}
                 >
                   <X size={20} />
                 </button>
               </div>
 
               <form
-                onSubmit={(e) => {
+                onSubmit={e => {
                   e.preventDefault();
                   if (!createClientId) {
                     toast.error("Please select a client.");
@@ -545,17 +770,31 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
                   });
                 }}
               >
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px", marginBottom: "14px" }}>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr 1fr",
+                    gap: "14px",
+                    marginBottom: "14px",
+                  }}
+                >
                   <div className="form-field">
-                    <label style={{ fontSize: "12px", fontWeight: 700 }}>Client *</label>
+                    <label style={{ fontSize: "12px", fontWeight: 700 }}>
+                      Client *
+                    </label>
                     <select
                       value={createClientId}
-                      onChange={(e) => setCreateClientId(e.target.value)}
+                      onChange={e => setCreateClientId(e.target.value)}
                       required
-                      style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #CBD5E1" }}
+                      style={{
+                        width: "100%",
+                        padding: "9px 12px",
+                        borderRadius: "8px",
+                        border: "1px solid #CBD5E1",
+                      }}
                     >
                       <option value="">Select client...</option>
-                      {clients.map((c) => (
+                      {clients.map(c => (
                         <option key={c.id} value={c.id}>
                           {c.name} ({c.defaultCurrency})
                         </option>
@@ -564,16 +803,25 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
                   </div>
 
                   <div className="form-field">
-                    <label style={{ fontSize: "12px", fontWeight: 700 }}>Project (Optional)</label>
+                    <label style={{ fontSize: "12px", fontWeight: 700 }}>
+                      Project (Optional)
+                    </label>
                     <select
                       value={createProjectId}
-                      onChange={(e) => setCreateProjectId(e.target.value)}
-                      style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #CBD5E1" }}
+                      onChange={e => setCreateProjectId(e.target.value)}
+                      style={{
+                        width: "100%",
+                        padding: "9px 12px",
+                        borderRadius: "8px",
+                        border: "1px solid #CBD5E1",
+                      }}
                     >
                       <option value="">All / General client engagement</option>
                       {projects
-                        .filter((p) => !createClientId || p.clientId === createClientId)
-                        .map((p) => (
+                        .filter(
+                          p => !createClientId || p.clientId === createClientId
+                        )
+                        .map(p => (
                           <option key={p.id} value={p.id}>
                             {p.name}
                           </option>
@@ -582,35 +830,65 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
                   </div>
                 </div>
 
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "14px", marginBottom: "18px" }}>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr 1fr 1fr",
+                    gap: "14px",
+                    marginBottom: "18px",
+                  }}
+                >
                   <div className="form-field">
-                    <label style={{ fontSize: "12px", fontWeight: 700 }}>Issue Date</label>
+                    <label style={{ fontSize: "12px", fontWeight: 700 }}>
+                      Issue Date
+                    </label>
                     <input
                       type="date"
                       value={createIssueDate}
-                      onChange={(e) => setCreateIssueDate(e.target.value)}
+                      onChange={e => setCreateIssueDate(e.target.value)}
                       required
-                      style={{ width: "100%", padding: "8px 12px", borderRadius: "8px", border: "1px solid #CBD5E1" }}
+                      style={{
+                        width: "100%",
+                        padding: "8px 12px",
+                        borderRadius: "8px",
+                        border: "1px solid #CBD5E1",
+                      }}
                     />
                   </div>
 
                   <div className="form-field">
-                    <label style={{ fontSize: "12px", fontWeight: 700 }}>Due Date</label>
+                    <label style={{ fontSize: "12px", fontWeight: 700 }}>
+                      Due Date
+                    </label>
                     <input
                       type="date"
                       value={createDueDate}
-                      onChange={(e) => setCreateDueDate(e.target.value)}
+                      onChange={e => setCreateDueDate(e.target.value)}
                       required
-                      style={{ width: "100%", padding: "8px 12px", borderRadius: "8px", border: "1px solid #CBD5E1" }}
+                      style={{
+                        width: "100%",
+                        padding: "8px 12px",
+                        borderRadius: "8px",
+                        border: "1px solid #CBD5E1",
+                      }}
                     />
                   </div>
 
                   <div className="form-field">
-                    <label style={{ fontSize: "12px", fontWeight: 700 }}>Currency</label>
+                    <label style={{ fontSize: "12px", fontWeight: 700 }}>
+                      Currency
+                    </label>
                     <select
                       value={createCurrency}
-                      onChange={(e) => setCreateCurrency(e.target.value as CurrencyCode)}
-                      style={{ width: "100%", padding: "8px 12px", borderRadius: "8px", border: "1px solid #CBD5E1" }}
+                      onChange={e =>
+                        setCreateCurrency(e.target.value as CurrencyCode)
+                      }
+                      style={{
+                        width: "100%",
+                        padding: "8px 12px",
+                        borderRadius: "8px",
+                        border: "1px solid #CBD5E1",
+                      }}
                     >
                       <option value="USD">USD ($)</option>
                       <option value="EUR">EUR (€)</option>
@@ -622,8 +900,22 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
 
                 {/* Line Items */}
                 <div style={{ marginBottom: "16px" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                    <span style={{ fontSize: "12px", fontWeight: 800, textTransform: "uppercase", color: "#047857" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      marginBottom: "8px",
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: "12px",
+                        fontWeight: 800,
+                        textTransform: "uppercase",
+                        color: "#047857",
+                      }}
+                    >
                       Line Items
                     </span>
                     <button
@@ -636,7 +928,13 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
                     </button>
                   </div>
 
-                  <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "8px",
+                    }}
+                  >
                     {createItems.map((item, idx) => (
                       <div
                         key={idx}
@@ -655,37 +953,71 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
                           type="text"
                           placeholder="Item Description"
                           value={item.description}
-                          onChange={(e) => handleUpdateItem(idx, "description", e.target.value)}
+                          onChange={e =>
+                            handleUpdateItem(idx, "description", e.target.value)
+                          }
                           required
-                          style={{ padding: "6px 10px", borderRadius: "6px", border: "1px solid #CBD5E1", fontSize: "12.5px" }}
+                          style={{
+                            padding: "6px 10px",
+                            borderRadius: "6px",
+                            border: "1px solid #CBD5E1",
+                            fontSize: "12.5px",
+                          }}
                         />
                         <input
                           type="number"
                           placeholder="Hours"
                           value={item.hours ?? ""}
-                          onChange={(e) => handleUpdateItem(idx, "hours", e.target.value)}
-                          style={{ padding: "6px 10px", borderRadius: "6px", border: "1px solid #CBD5E1", fontSize: "12.5px" }}
+                          onChange={e =>
+                            handleUpdateItem(idx, "hours", e.target.value)
+                          }
+                          style={{
+                            padding: "6px 10px",
+                            borderRadius: "6px",
+                            border: "1px solid #CBD5E1",
+                            fontSize: "12.5px",
+                          }}
                         />
                         <input
                           type="number"
                           placeholder="Rate"
                           value={item.rate ?? ""}
-                          onChange={(e) => handleUpdateItem(idx, "rate", e.target.value)}
-                          style={{ padding: "6px 10px", borderRadius: "6px", border: "1px solid #CBD5E1", fontSize: "12.5px" }}
+                          onChange={e =>
+                            handleUpdateItem(idx, "rate", e.target.value)
+                          }
+                          style={{
+                            padding: "6px 10px",
+                            borderRadius: "6px",
+                            border: "1px solid #CBD5E1",
+                            fontSize: "12.5px",
+                          }}
                         />
                         <input
                           type="number"
                           placeholder="Amount"
                           value={item.amount}
-                          onChange={(e) => handleUpdateItem(idx, "amount", e.target.value)}
+                          onChange={e =>
+                            handleUpdateItem(idx, "amount", e.target.value)
+                          }
                           required
-                          style={{ padding: "6px 10px", borderRadius: "6px", border: "1px solid #CBD5E1", fontSize: "12.5px", fontWeight: 700 }}
+                          style={{
+                            padding: "6px 10px",
+                            borderRadius: "6px",
+                            border: "1px solid #CBD5E1",
+                            fontSize: "12.5px",
+                            fontWeight: 700,
+                          }}
                         />
                         {createItems.length > 1 && (
                           <button
                             type="button"
                             onClick={() => handleRemoveItem(idx)}
-                            style={{ background: "transparent", border: "none", cursor: "pointer", color: "#94A3B8" }}
+                            style={{
+                              background: "transparent",
+                              border: "none",
+                              cursor: "pointer",
+                              color: "#94A3B8",
+                            }}
                           >
                             <Trash2 size={15} />
                           </button>
@@ -696,31 +1028,89 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
                 </div>
 
                 {/* Subtotal & Tax */}
-                <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "16px" }}>
-                  <div style={{ width: "260px", background: "#F8FAFC", padding: "12px", borderRadius: "8px", border: "1px solid #E2E8F0" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12.5px", marginBottom: "6px" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "flex-end",
+                    marginBottom: "16px",
+                  }}
+                >
+                  <div
+                    style={{
+                      width: "260px",
+                      background: "#F8FAFC",
+                      padding: "12px",
+                      borderRadius: "8px",
+                      border: "1px solid #E2E8F0",
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        fontSize: "12.5px",
+                        marginBottom: "6px",
+                      }}
+                    >
                       <span>Subtotal:</span>
-                      <strong>{formatCurrency(createSubtotal, false, createCurrency)}</strong>
+                      <strong>
+                        {formatCurrency(createSubtotal, false, createCurrency)}
+                      </strong>
                     </div>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "12.5px", marginBottom: "6px" }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        fontSize: "12.5px",
+                        marginBottom: "6px",
+                      }}
+                    >
                       <span>Tax (%):</span>
                       <input
                         type="number"
                         min="0"
                         max="100"
                         value={createTaxPercent}
-                        onChange={(e) => setCreateTaxPercent(Number(e.target.value))}
-                        style={{ width: "60px", padding: "3px 6px", fontSize: "12px", borderRadius: "4px", border: "1px solid #CBD5E1", textAlign: "right" }}
+                        onChange={e =>
+                          setCreateTaxPercent(Number(e.target.value))
+                        }
+                        style={{
+                          width: "60px",
+                          padding: "3px 6px",
+                          fontSize: "12px",
+                          borderRadius: "4px",
+                          border: "1px solid #CBD5E1",
+                          textAlign: "right",
+                        }}
                       />
                     </div>
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "14px", fontWeight: 800, borderTop: "1px solid #E2E8F0", paddingTop: "6px", color: "#047857" }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        fontSize: "14px",
+                        fontWeight: 800,
+                        borderTop: "1px solid #E2E8F0",
+                        paddingTop: "6px",
+                        color: "#047857",
+                      }}
+                    >
                       <span>Total:</span>
-                      <span>{formatCurrency(createTotal, false, createCurrency)}</span>
+                      <span>
+                        {formatCurrency(createTotal, false, createCurrency)}
+                      </span>
                     </div>
                   </div>
                 </div>
 
-                <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "flex-end",
+                    gap: "10px",
+                  }}
+                >
                   <button
                     type="button"
                     className="button button-quiet"
@@ -729,8 +1119,14 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
                   >
                     Cancel
                   </button>
-                  <button type="submit" className="button button-primary" disabled={createMutation.isPending}>
-                    {createMutation.isPending ? "Creating Invoice..." : "Create Invoice"}
+                  <button
+                    type="submit"
+                    className="button button-primary"
+                    disabled={createMutation.isPending}
+                  >
+                    {createMutation.isPending
+                      ? "Creating Invoice..."
+                      : "Create Invoice"}
                   </button>
                 </div>
               </form>
@@ -738,31 +1134,55 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
           </div>
         )}
 
-        {/* ========================================================================= */}
-        {/* GENERATE FROM TIME ENTRIES MODAL                                         */}
-        {/* ========================================================================= */}
         {showGenerateModal && (
-          <div className="auth-modal-overlay" onClick={() => setShowGenerateModal(false)}>
-            <div className="auth-modal-card" style={{ maxWidth: "560px" }} onClick={(e) => e.stopPropagation()}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <div
+            className="auth-modal-overlay"
+            onClick={() => setShowGenerateModal(false)}
+          >
+            <div
+              className="auth-modal-card"
+              style={{ maxWidth: "560px" }}
+              onClick={e => e.stopPropagation()}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginBottom: "16px",
+                }}
+              >
+                <div
+                  style={{ display: "flex", alignItems: "center", gap: "8px" }}
+                >
                   <Zap size={20} color="#047857" />
                   <div>
-                    <h3 style={{ margin: 0, fontSize: "18px", fontWeight: 800 }}>Generate from Approved Time</h3>
-                    <small style={{ color: "#64748B" }}>Aggregate approved billable hours into a line-item invoice</small>
+                    <h3
+                      style={{ margin: 0, fontSize: "18px", fontWeight: 800 }}
+                    >
+                      Generate from Approved Time
+                    </h3>
+                    <small style={{ color: "#64748B" }}>
+                      Aggregate approved billable hours into a line-item invoice
+                    </small>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowGenerateModal(false)}
-                  style={{ background: "transparent", border: "none", cursor: "pointer", color: "#64748B" }}
+                  style={{
+                    background: "transparent",
+                    border: "none",
+                    cursor: "pointer",
+                    color: "#64748B",
+                  }}
                 >
                   <X size={20} />
                 </button>
               </div>
 
               <form
-                onSubmit={(e) => {
+                onSubmit={e => {
                   e.preventDefault();
                   if (!genClientId) {
                     toast.error("Please select a client.");
@@ -781,15 +1201,22 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
                 }}
               >
                 <div className="form-field" style={{ marginBottom: "12px" }}>
-                  <label style={{ fontSize: "12px", fontWeight: 700 }}>Client *</label>
+                  <label style={{ fontSize: "12px", fontWeight: 700 }}>
+                    Client *
+                  </label>
                   <select
                     value={genClientId}
-                    onChange={(e) => setGenClientId(e.target.value)}
+                    onChange={e => setGenClientId(e.target.value)}
                     required
-                    style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #CBD5E1" }}
+                    style={{
+                      width: "100%",
+                      padding: "9px 12px",
+                      borderRadius: "8px",
+                      border: "1px solid #CBD5E1",
+                    }}
                   >
                     <option value="">Select target client...</option>
-                    {clients.map((c) => (
+                    {clients.map(c => (
                       <option key={c.id} value={c.id}>
                         {c.name} ({c.defaultCurrency})
                       </option>
@@ -798,16 +1225,23 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
                 </div>
 
                 <div className="form-field" style={{ marginBottom: "12px" }}>
-                  <label style={{ fontSize: "12px", fontWeight: 700 }}>Project (Optional)</label>
+                  <label style={{ fontSize: "12px", fontWeight: 700 }}>
+                    Project (Optional)
+                  </label>
                   <select
                     value={genProjectId}
-                    onChange={(e) => setGenProjectId(e.target.value)}
-                    style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #CBD5E1" }}
+                    onChange={e => setGenProjectId(e.target.value)}
+                    style={{
+                      width: "100%",
+                      padding: "9px 12px",
+                      borderRadius: "8px",
+                      border: "1px solid #CBD5E1",
+                    }}
                   >
                     <option value="">All projects for this client</option>
                     {projects
-                      .filter((p) => !genClientId || p.clientId === genClientId)
-                      .map((p) => (
+                      .filter(p => !genClientId || p.clientId === genClientId)
+                      .map(p => (
                         <option key={p.id} value={p.id}>
                           {p.name}
                         </option>
@@ -815,53 +1249,101 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
                   </select>
                 </div>
 
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "12px" }}>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr 1fr",
+                    gap: "12px",
+                    marginBottom: "12px",
+                  }}
+                >
                   <div className="form-field">
-                    <label style={{ fontSize: "12px", fontWeight: 700 }}>From Date</label>
+                    <label style={{ fontSize: "12px", fontWeight: 700 }}>
+                      From Date
+                    </label>
                     <input
                       type="date"
                       value={genFromDate}
-                      onChange={(e) => setGenFromDate(e.target.value)}
+                      onChange={e => setGenFromDate(e.target.value)}
                       required
-                      style={{ width: "100%", padding: "8px 12px", borderRadius: "8px", border: "1px solid #CBD5E1" }}
+                      style={{
+                        width: "100%",
+                        padding: "8px 12px",
+                        borderRadius: "8px",
+                        border: "1px solid #CBD5E1",
+                      }}
                     />
                   </div>
                   <div className="form-field">
-                    <label style={{ fontSize: "12px", fontWeight: 700 }}>To Date</label>
+                    <label style={{ fontSize: "12px", fontWeight: 700 }}>
+                      To Date
+                    </label>
                     <input
                       type="date"
                       value={genToDate}
-                      onChange={(e) => setGenToDate(e.target.value)}
+                      onChange={e => setGenToDate(e.target.value)}
                       required
-                      style={{ width: "100%", padding: "8px 12px", borderRadius: "8px", border: "1px solid #CBD5E1" }}
+                      style={{
+                        width: "100%",
+                        padding: "8px 12px",
+                        borderRadius: "8px",
+                        border: "1px solid #CBD5E1",
+                      }}
                     />
                   </div>
                 </div>
 
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "16px" }}>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr 1fr",
+                    gap: "12px",
+                    marginBottom: "16px",
+                  }}
+                >
                   <div className="form-field">
-                    <label style={{ fontSize: "12px", fontWeight: 700 }}>Issue Date</label>
+                    <label style={{ fontSize: "12px", fontWeight: 700 }}>
+                      Issue Date
+                    </label>
                     <input
                       type="date"
                       value={genIssueDate}
-                      onChange={(e) => setGenIssueDate(e.target.value)}
+                      onChange={e => setGenIssueDate(e.target.value)}
                       required
-                      style={{ width: "100%", padding: "8px 12px", borderRadius: "8px", border: "1px solid #CBD5E1" }}
+                      style={{
+                        width: "100%",
+                        padding: "8px 12px",
+                        borderRadius: "8px",
+                        border: "1px solid #CBD5E1",
+                      }}
                     />
                   </div>
                   <div className="form-field">
-                    <label style={{ fontSize: "12px", fontWeight: 700 }}>Due Date</label>
+                    <label style={{ fontSize: "12px", fontWeight: 700 }}>
+                      Due Date
+                    </label>
                     <input
                       type="date"
                       value={genDueDate}
-                      onChange={(e) => setGenDueDate(e.target.value)}
+                      onChange={e => setGenDueDate(e.target.value)}
                       required
-                      style={{ width: "100%", padding: "8px 12px", borderRadius: "8px", border: "1px solid #CBD5E1" }}
+                      style={{
+                        width: "100%",
+                        padding: "8px 12px",
+                        borderRadius: "8px",
+                        border: "1px solid #CBD5E1",
+                      }}
                     />
                   </div>
                 </div>
 
-                <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "flex-end",
+                    gap: "10px",
+                  }}
+                >
                   <button
                     type="button"
                     className="button button-quiet"
@@ -870,8 +1352,14 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
                   >
                     Cancel
                   </button>
-                  <button type="submit" className="button button-primary" disabled={generateMutation.isPending}>
-                    {generateMutation.isPending ? "Scanning Timesheets..." : "Generate Invoice"}
+                  <button
+                    type="submit"
+                    className="button button-primary"
+                    disabled={generateMutation.isPending}
+                  >
+                    {generateMutation.isPending
+                      ? "Scanning Timesheets..."
+                      : "Generate Invoice"}
                   </button>
                 </div>
               </form>
@@ -883,26 +1371,52 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
         {/* PRINTABLE / DOWNLOADABLE INVOICE STATEMENT MODAL                         */}
         {/* ========================================================================= */}
         {previewInvoice && (
-          <div className="auth-modal-overlay" onClick={() => setPreviewInvoice(null)}>
+          <div
+            className="auth-modal-overlay"
+            onClick={() => setPreviewInvoice(null)}
+          >
             <div
               className="auth-modal-card invoice-printable-container"
-              style={{ maxWidth: "800px", maxHeight: "95vh", overflowY: "auto", background: "#FFFFFF", padding: "36px" }}
-              onClick={(e) => e.stopPropagation()}
+              style={{
+                maxWidth: "800px",
+                maxHeight: "95vh",
+                overflowY: "auto",
+                background: "#FFFFFF",
+                padding: "36px",
+              }}
+              onClick={e => e.stopPropagation()}
             >
               {/* Action Toolbar (Hidden during print) */}
               <div
                 className="no-print"
-                style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "28px", borderBottom: "1px solid #E2E8F0", paddingBottom: "14px" }}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginBottom: "28px",
+                  borderBottom: "1px solid #E2E8F0",
+                  paddingBottom: "14px",
+                }}
               >
-                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                  <span style={{ fontSize: "14px", fontWeight: 800 }}>Invoice Status:</span>
-                  <StatusBadge tone={getStatusBadgeTone(previewInvoice.status)}>{previewInvoice.status}</StatusBadge>
+                <div
+                  style={{ display: "flex", alignItems: "center", gap: "10px" }}
+                >
+                  <span style={{ fontSize: "14px", fontWeight: 800 }}>
+                    Invoice Status:
+                  </span>
+                  <StatusBadge tone={getStatusBadgeTone(previewInvoice.status)}>
+                    {previewInvoice.status}
+                  </StatusBadge>
                 </div>
                 <div style={{ display: "flex", gap: "8px" }}>
                   <button
                     type="button"
                     className="button button-primary"
-                    style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                    }}
                     onClick={handlePrint}
                   >
                     <Printer size={15} />
@@ -919,50 +1433,146 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
               </div>
 
               {/* Printable Invoice Document */}
-              <div className="invoice-print-sheet" style={{ fontFamily: "inherit", color: "#0F172A" }}>
+              <div
+                className="invoice-print-sheet"
+                style={{ fontFamily: "inherit", color: "#0F172A" }}
+              >
                 {/* Header */}
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "32px" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                    <img src="/nexcore-logo.png" alt="Logo" style={{ width: "42px", height: "42px" }} />
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "flex-start",
+                    marginBottom: "32px",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "10px",
+                    }}
+                  >
+                    <img
+                      src="/nexcore-logo.png"
+                      alt="Logo"
+                      style={{ width: "42px", height: "42px" }}
+                    />
                     <div>
-                      <h2 style={{ fontSize: "22px", fontWeight: 900, margin: 0, letterSpacing: "-0.02em" }}>
+                      <h2
+                        style={{
+                          fontSize: "22px",
+                          fontWeight: 900,
+                          margin: 0,
+                          letterSpacing: "-0.02em",
+                        }}
+                      >
                         {orgQuery.data?.name || "NEXCORE Operations"}
                       </h2>
-                      <span style={{ fontSize: "11px", color: "#64748B", fontWeight: 600 }}>
+                      <span
+                        style={{
+                          fontSize: "11px",
+                          color: "#64748B",
+                          fontWeight: 600,
+                        }}
+                      >
                         Professional Consultant Services
                       </span>
                     </div>
                   </div>
 
                   <div style={{ textAlign: "right" }}>
-                    <h1 style={{ fontSize: "26px", fontWeight: 900, color: "#047857", margin: 0 }}>INVOICE</h1>
-                    <strong style={{ fontSize: "15px", color: "#334155" }}>{previewInvoice.invoiceNumber}</strong>
+                    <h1
+                      style={{
+                        fontSize: "26px",
+                        fontWeight: 900,
+                        color: "#047857",
+                        margin: 0,
+                      }}
+                    >
+                      INVOICE
+                    </h1>
+                    <strong style={{ fontSize: "15px", color: "#334155" }}>
+                      {previewInvoice.invoiceNumber}
+                    </strong>
                   </div>
                 </div>
 
                 {/* Metadata Grid */}
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "32px", marginBottom: "28px", borderTop: "2px solid #E2E8F0", borderBottom: "1px solid #E2E8F0", padding: "18px 0" }}>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr 1fr",
+                    gap: "32px",
+                    marginBottom: "28px",
+                    borderTop: "2px solid #E2E8F0",
+                    borderBottom: "1px solid #E2E8F0",
+                    padding: "18px 0",
+                  }}
+                >
                   <div>
-                    <span style={{ display: "block", fontSize: "11px", fontWeight: 800, textTransform: "uppercase", color: "#64748B", marginBottom: "6px" }}>
+                    <span
+                      style={{
+                        display: "block",
+                        fontSize: "11px",
+                        fontWeight: 800,
+                        textTransform: "uppercase",
+                        color: "#64748B",
+                        marginBottom: "6px",
+                      }}
+                    >
                       Billed To:
                     </span>
-                    <strong style={{ fontSize: "16px", color: "#0F172A" }}>{previewInvoice.clientName || "Client"}</strong>
+                    <strong style={{ fontSize: "16px", color: "#0F172A" }}>
+                      {previewInvoice.clientName || "Client"}
+                    </strong>
                     {previewInvoice.clientCode && (
-                      <span style={{ display: "block", fontSize: "12px", color: "#64748B" }}>Code: {previewInvoice.clientCode}</span>
+                      <span
+                        style={{
+                          display: "block",
+                          fontSize: "12px",
+                          color: "#64748B",
+                        }}
+                      >
+                        Code: {previewInvoice.clientCode}
+                      </span>
                     )}
                     {previewInvoice.projectName && (
-                      <span style={{ display: "block", fontSize: "12px", color: "#64748B" }}>Project: {previewInvoice.projectName}</span>
+                      <span
+                        style={{
+                          display: "block",
+                          fontSize: "12px",
+                          color: "#64748B",
+                        }}
+                      >
+                        Project: {previewInvoice.projectName}
+                      </span>
                     )}
                   </div>
 
-                  <div style={{ textAlign: "right", display: "flex", flexDirection: "column", gap: "4px", fontSize: "13px" }}>
+                  <div
+                    style={{
+                      textAlign: "right",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "4px",
+                      fontSize: "13px",
+                    }}
+                  >
                     <div>
                       <span style={{ color: "#64748B" }}>Issue Date: </span>
                       <strong>{previewInvoice.issueDate}</strong>
                     </div>
                     <div>
                       <span style={{ color: "#64748B" }}>Due Date: </span>
-                      <strong style={{ color: previewInvoice.status === "Overdue" ? "#E11D48" : "#0F172A" }}>
+                      <strong
+                        style={{
+                          color:
+                            previewInvoice.status === "Overdue"
+                              ? "#E11D48"
+                              : "#0F172A",
+                        }}
+                      >
                         {previewInvoice.dueDate}
                       </strong>
                     </div>
@@ -978,29 +1588,119 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
                 </div>
 
                 {/* Line Items Table */}
-                <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: "28px", fontSize: "13px" }}>
+                <table
+                  style={{
+                    width: "100%",
+                    borderCollapse: "collapse",
+                    marginBottom: "28px",
+                    fontSize: "13px",
+                  }}
+                >
                   <thead>
-                    <tr style={{ borderBottom: "2px solid #047857", textAlign: "left" }}>
-                      <th style={{ padding: "10px 8px", color: "#047857", fontWeight: 800 }}>#</th>
-                      <th style={{ padding: "10px 8px", color: "#047857", fontWeight: 800 }}>Description</th>
-                      <th style={{ padding: "10px 8px", textAlign: "right", color: "#047857", fontWeight: 800 }}>Hours</th>
-                      <th style={{ padding: "10px 8px", textAlign: "right", color: "#047857", fontWeight: 800 }}>Rate</th>
-                      <th style={{ padding: "10px 8px", textAlign: "right", color: "#047857", fontWeight: 800 }}>Amount</th>
+                    <tr
+                      style={{
+                        borderBottom: "2px solid #047857",
+                        textAlign: "left",
+                      }}
+                    >
+                      <th
+                        style={{
+                          padding: "10px 8px",
+                          color: "#047857",
+                          fontWeight: 800,
+                        }}
+                      >
+                        #
+                      </th>
+                      <th
+                        style={{
+                          padding: "10px 8px",
+                          color: "#047857",
+                          fontWeight: 800,
+                        }}
+                      >
+                        Description
+                      </th>
+                      <th
+                        style={{
+                          padding: "10px 8px",
+                          textAlign: "right",
+                          color: "#047857",
+                          fontWeight: 800,
+                        }}
+                      >
+                        Hours
+                      </th>
+                      <th
+                        style={{
+                          padding: "10px 8px",
+                          textAlign: "right",
+                          color: "#047857",
+                          fontWeight: 800,
+                        }}
+                      >
+                        Rate
+                      </th>
+                      <th
+                        style={{
+                          padding: "10px 8px",
+                          textAlign: "right",
+                          color: "#047857",
+                          fontWeight: 800,
+                        }}
+                      >
+                        Amount
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
                     {previewInvoice.items.map((item, idx) => (
-                      <tr key={item.id} style={{ borderBottom: "1px solid #F1F5F9" }}>
-                        <td style={{ padding: "10px 8px", color: "#94A3B8" }}>{idx + 1}</td>
-                        <td style={{ padding: "10px 8px", fontWeight: 600 }}>{item.description}</td>
-                        <td style={{ padding: "10px 8px", textAlign: "right", color: "#475569" }}>
+                      <tr
+                        key={item.id}
+                        style={{ borderBottom: "1px solid #F1F5F9" }}
+                      >
+                        <td style={{ padding: "10px 8px", color: "#94A3B8" }}>
+                          {idx + 1}
+                        </td>
+                        <td style={{ padding: "10px 8px", fontWeight: 600 }}>
+                          {item.description}
+                        </td>
+                        <td
+                          style={{
+                            padding: "10px 8px",
+                            textAlign: "right",
+                            color: "#475569",
+                          }}
+                        >
                           {item.hours != null ? `${item.hours}h` : "—"}
                         </td>
-                        <td style={{ padding: "10px 8px", textAlign: "right", color: "#475569" }}>
-                          {item.rate != null ? formatCurrency(item.rate, false, previewInvoice.currency) : "—"}
+                        <td
+                          style={{
+                            padding: "10px 8px",
+                            textAlign: "right",
+                            color: "#475569",
+                          }}
+                        >
+                          {item.rate != null
+                            ? formatCurrency(
+                                item.rate,
+                                false,
+                                previewInvoice.currency
+                              )
+                            : "—"}
                         </td>
-                        <td style={{ padding: "10px 8px", textAlign: "right", fontWeight: 700 }}>
-                          {formatCurrency(item.amount, false, previewInvoice.currency)}
+                        <td
+                          style={{
+                            padding: "10px 8px",
+                            textAlign: "right",
+                            fontWeight: 700,
+                          }}
+                        >
+                          {formatCurrency(
+                            item.amount,
+                            false,
+                            previewInvoice.currency
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -1008,35 +1708,111 @@ export default function Invoices({ period, onPeriodChange, clients, projects }: 
                 </table>
 
                 {/* Totals Section */}
-                <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "28px" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "flex-end",
+                    marginBottom: "28px",
+                  }}
+                >
                   <div style={{ width: "300px", fontSize: "13.5px" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid #F1F5F9" }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        padding: "6px 0",
+                        borderBottom: "1px solid #F1F5F9",
+                      }}
+                    >
                       <span style={{ color: "#64748B" }}>Subtotal:</span>
-                      <strong>{formatCurrency(previewInvoice.subtotal, false, previewInvoice.currency)}</strong>
+                      <strong>
+                        {formatCurrency(
+                          previewInvoice.subtotal,
+                          false,
+                          previewInvoice.currency
+                        )}
+                      </strong>
                     </div>
                     {previewInvoice.taxPercent > 0 && (
-                      <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid #F1F5F9" }}>
-                        <span style={{ color: "#64748B" }}>Tax ({previewInvoice.taxPercent}%):</span>
-                        <span>{formatCurrency(previewInvoice.taxAmount, false, previewInvoice.currency)}</span>
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          padding: "6px 0",
+                          borderBottom: "1px solid #F1F5F9",
+                        }}
+                      >
+                        <span style={{ color: "#64748B" }}>
+                          Tax ({previewInvoice.taxPercent}%):
+                        </span>
+                        <span>
+                          {formatCurrency(
+                            previewInvoice.taxAmount,
+                            false,
+                            previewInvoice.currency
+                          )}
+                        </span>
                       </div>
                     )}
-                    <div style={{ display: "flex", justifyContent: "space-between", padding: "10px 0", borderTop: "2px solid #047857", fontSize: "17px", fontWeight: 900, color: "#047857" }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        padding: "10px 0",
+                        borderTop: "2px solid #047857",
+                        fontSize: "17px",
+                        fontWeight: 900,
+                        color: "#047857",
+                      }}
+                    >
                       <span>Total Due:</span>
-                      <span>{formatCurrency(previewInvoice.total, false, previewInvoice.currency)}</span>
+                      <span>
+                        {formatCurrency(
+                          previewInvoice.total,
+                          false,
+                          previewInvoice.currency
+                        )}
+                      </span>
                     </div>
                   </div>
                 </div>
 
                 {/* Notes & Footer */}
                 {previewInvoice.notes && (
-                  <div style={{ background: "#F8FAFC", borderRadius: "8px", padding: "12px 16px", marginBottom: "20px", fontSize: "12.5px", color: "#475569" }}>
-                    <strong style={{ display: "block", color: "#0F172A", marginBottom: "4px" }}>Engagement Notes:</strong>
+                  <div
+                    style={{
+                      background: "#F8FAFC",
+                      borderRadius: "8px",
+                      padding: "12px 16px",
+                      marginBottom: "20px",
+                      fontSize: "12.5px",
+                      color: "#475569",
+                    }}
+                  >
+                    <strong
+                      style={{
+                        display: "block",
+                        color: "#0F172A",
+                        marginBottom: "4px",
+                      }}
+                    >
+                      Engagement Notes:
+                    </strong>
                     {previewInvoice.notes}
                   </div>
                 )}
 
-                <div style={{ borderTop: "1px solid #E2E8F0", paddingTop: "16px", fontSize: "11px", color: "#94A3B8", textAlign: "center" }}>
-                  Thank you for your business. For wire transfers or queries, please remit according to your enterprise MSA contract terms.
+                <div
+                  style={{
+                    borderTop: "1px solid #E2E8F0",
+                    paddingTop: "16px",
+                    fontSize: "11px",
+                    color: "#94A3B8",
+                    textAlign: "center",
+                  }}
+                >
+                  Thank you for your business. For wire transfers or queries,
+                  please remit according to your enterprise MSA contract terms.
                 </div>
               </div>
             </div>

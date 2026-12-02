@@ -1,10 +1,30 @@
 import { useEffect, useMemo, useState } from "react";
-import { WalletCards, Plus, Search, ChevronDown, Edit3, CheckCircle2, AlertCircle, XCircle, Clock, Check, MoreHorizontal, X, ExternalLink } from "lucide-react";
+import {
+  WalletCards,
+  Plus,
+  Search,
+  ChevronDown,
+  Edit3,
+  CheckCircle2,
+  AlertCircle,
+  XCircle,
+  Clock,
+  Check,
+  MoreHorizontal,
+  X,
+  ExternalLink,
+} from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { PanelHeader, StatusBadge } from "@/components/DashboardPrimitives";
 import { RetainerForm } from "@/components/RetainerForm";
 import { useAuth } from "@/contexts/AuthContext";
-import type { Client, Project, ReportingPeriod, Retainer, RetainerFormValues } from "@/types";
+import type {
+  Client,
+  Project,
+  ReportingPeriod,
+  Retainer,
+  RetainerFormValues,
+} from "@/types";
 import type { BackendStatus } from "@/lib/backendService";
 import { formatCurrency, formatNumber } from "@/lib/calculations";
 import { BackendState } from "@/components/BackendState";
@@ -50,29 +70,57 @@ export default function Retainers({
   const [toast, setToast] = useState<string | null>(null);
 
   const canManage = can("clients.manage");
-  const usageQueries = trpc.useQueries((queries) => retainers.map((retainer) =>
-    queries.retainers.usage({ id: retainer.id }, { enabled: can("clients.read"), retry: false }),
-  ));
-  const retainerUsages = useMemo(() => new Map(usageQueries.flatMap((result, index) =>
-    result.data ? [[retainers[index].id, result.data] as const] : [],
-  )), [usageQueries, retainers]);
-  const usageError = usageQueries.find((result) => result.error)?.error;
-  const usageLoading = usageQueries.some((result) => result.isLoading);
-  const alertsQuery = trpc.retainers.alerts.useQuery(undefined, { enabled: can("clients.read"), retry: false });
-  const detailQuery = trpc.retainers.get.useQuery({ id: detailId ?? "" }, { enabled: Boolean(detailId), retry: false });
+  const usageQueries = trpc.useQueries(queries =>
+    retainers.map(retainer =>
+      queries.retainers.usage(
+        { id: retainer.id },
+        { enabled: can("clients.read"), retry: false }
+      )
+    )
+  );
+  const retainerUsages = useMemo(
+    () =>
+      new Map(
+        usageQueries.flatMap((result, index) =>
+          result.data ? [[retainers[index].id, result.data] as const] : []
+        )
+      ),
+    [usageQueries, retainers]
+  );
+  const usageError = usageQueries.find(result => result.error)?.error;
+  const usageLoading = usageQueries.some(result => result.isLoading);
+  const alertsQuery = trpc.retainers.alerts.useQuery(undefined, {
+    enabled: can("clients.read"),
+    retry: false,
+  });
+  const detailQuery = trpc.retainers.get.useQuery(
+    { id: detailId ?? "" },
+    { enabled: Boolean(detailId), retry: false }
+  );
   useEffect(() => {
-    const linkedRetainerId = new URLSearchParams(window.location.search).get("retainerId");
-    if (linkedRetainerId && retainers.some((retainer) => retainer.id === linkedRetainerId)) setDetailId(linkedRetainerId);
+    const linkedRetainerId = new URLSearchParams(window.location.search).get(
+      "retainerId"
+    );
+    if (
+      linkedRetainerId &&
+      retainers.some(retainer => retainer.id === linkedRetainerId)
+    )
+      setDetailId(linkedRetainerId);
   }, [retainers]);
   const refreshIntelligence = async () => {
-    await Promise.all([alertsQuery.refetch(), ...usageQueries.map((result) => result.refetch())]);
+    await Promise.all([
+      alertsQuery.refetch(),
+      ...usageQueries.map(result => result.refetch()),
+    ]);
   };
 
   // Filter and search
   const filtered = useMemo(() => {
-    return retainers.filter((retainer) => {
-      const client = clients.find((c) => c.id === retainer.clientId);
-      const project = retainer.projectId ? projects.find((p) => p.id === retainer.projectId) : null;
+    return retainers.filter(retainer => {
+      const client = clients.find(c => c.id === retainer.clientId);
+      const project = retainer.projectId
+        ? projects.find(p => p.id === retainer.projectId)
+        : null;
 
       const matchesQuery =
         !query ||
@@ -81,19 +129,25 @@ export default function Retainers({
         project?.name.toLowerCase().includes(query.toLowerCase()) ||
         retainer.currency.toLowerCase().includes(query.toLowerCase());
 
-      const matchesStatus = statusFilter === "all" || retainer.status === statusFilter;
+      const matchesStatus =
+        statusFilter === "all" || retainer.status === statusFilter;
       const matchesType = typeFilter === "all" || retainer.type === typeFilter;
 
       return matchesQuery && matchesStatus && matchesType;
     });
   }, [retainers, clients, projects, query, statusFilter, typeFilter]);
 
-  const statusCounts = useMemo(() => ({
-    active: retainers.filter((retainer) => retainer.status === "ACTIVE").length,
-    draft: retainers.filter((retainer) => retainer.status === "DRAFT").length,
-    expired: retainers.filter((retainer) => retainer.status === "EXPIRED").length,
-    terminated: retainers.filter((retainer) => retainer.status === "TERMINATED").length,
-  }), [retainers]);
+  const statusCounts = useMemo(
+    () => ({
+      active: retainers.filter(retainer => retainer.status === "ACTIVE").length,
+      draft: retainers.filter(retainer => retainer.status === "DRAFT").length,
+      expired: retainers.filter(retainer => retainer.status === "EXPIRED")
+        .length,
+      terminated: retainers.filter(retainer => retainer.status === "TERMINATED")
+        .length,
+    }),
+    [retainers]
+  );
 
   // Actions
   const showToast = (message: string) => {
@@ -119,7 +173,9 @@ export default function Retainers({
       setFormOpen(false);
       showToast("Retainer agreement created successfully.");
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "Failed to create retainer.");
+      showToast(
+        error instanceof Error ? error.message : "Failed to create retainer."
+      );
     }
   };
 
@@ -131,7 +187,9 @@ export default function Retainers({
       setFormOpen(false);
       showToast("Retainer agreement updated successfully.");
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "Failed to update retainer.");
+      showToast(
+        error instanceof Error ? error.message : "Failed to update retainer."
+      );
     }
   };
 
@@ -143,12 +201,18 @@ export default function Retainers({
       setActionMenu(null);
       showToast(`Retainer "${retainer.name}" activated.`);
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "Failed to activate retainer.");
+      showToast(
+        error instanceof Error ? error.message : "Failed to activate retainer."
+      );
     }
   };
 
   const handleTerminate = async (retainer: Retainer) => {
-    if (!window.confirm(`Are you sure you want to terminate "${retainer.name}"? This action cannot be undone.`)) {
+    if (
+      !window.confirm(
+        `Are you sure you want to terminate "${retainer.name}"? This action cannot be undone.`
+      )
+    ) {
       return;
     }
     try {
@@ -158,7 +222,9 @@ export default function Retainers({
       setActionMenu(null);
       showToast(`Retainer "${retainer.name}" terminated.`);
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "Failed to terminate retainer.");
+      showToast(
+        error instanceof Error ? error.message : "Failed to terminate retainer."
+      );
     }
   };
 
@@ -187,7 +253,8 @@ export default function Retainers({
             </p>
             <h1>Retainer Engagements</h1>
             <p className="page-subtitle">
-              Manage client retainer contracts, track usage against limits, and monitor contract balances.
+              Manage client retainer contracts, track usage against limits, and
+              monitor contract balances.
             </p>
           </div>
           <div className="heading-actions">
@@ -202,24 +269,86 @@ export default function Retainers({
 
         {/* Summary Cards */}
         <section className="directory-summary">
-          <SummaryCount label="Total retainers" count={retainers.length} caption={`${statusCounts.active} active contracts`} />
-          <SummaryCount label="Draft" count={statusCounts.draft} caption="Awaiting activation" />
-          <SummaryCount label="Expired" count={statusCounts.expired} caption="Contract status" />
-          <SummaryCount label="Terminated" count={statusCounts.terminated} caption="Contract status" />
+          <SummaryCount
+            label="Total retainers"
+            count={retainers.length}
+            caption={`${statusCounts.active} active contracts`}
+          />
+          <SummaryCount
+            label="Draft"
+            count={statusCounts.draft}
+            caption="Awaiting activation"
+          />
+          <SummaryCount
+            label="Expired"
+            count={statusCounts.expired}
+            caption="Contract status"
+          />
+          <SummaryCount
+            label="Terminated"
+            count={statusCounts.terminated}
+            caption="Contract status"
+          />
         </section>
 
         <article className="panel retainer-alert-panel">
-          <PanelHeader eyebrow="Contract intelligence" title="Retainer alerts" detail="Threshold, exceeded, and expiry alerts from the backend" />
-          {alertsQuery.isLoading && <p role="status" className="retainer-alert-message">Loading alerts…</p>}
-          {alertsQuery.error && <div className="error-panel" role="alert">{alertsQuery.error.message}<button type="button" className="button button-quiet" onClick={() => void alertsQuery.refetch()}>Retry</button></div>}
-          {!alertsQuery.isLoading && !alertsQuery.error && !alertsQuery.data?.length && <p className="retainer-alert-message">No retainer alerts.</p>}
-          {!!alertsQuery.data?.length && <ul className="retainer-alert-list">{alertsQuery.data.map((alert) => (
-            <li key={`${alert.retainerId}-${alert.type}`} className={`retainer-alert-item ${alert.severity}`}>
-              <span className="retainer-alert-severity" aria-label={`${alert.severity} alert`}>{alert.severity === "critical" ? "!" : "•"}</span>
-              <div className="retainer-alert-copy"><strong>{alert.retainerName}</strong><span>{alert.type}</span><p>{alert.message}</p></div>
-              <button type="button" className="button button-quiet" onClick={() => setDetailId(alert.retainerId)} aria-label={`View ${alert.retainerName} details`}>Details</button>
-            </li>
-          ))}</ul>}
+          <PanelHeader
+            eyebrow="Contract intelligence"
+            title="Retainer alerts"
+            detail="Threshold, exceeded, and expiry alerts from the backend"
+          />
+          {alertsQuery.isLoading && (
+            <p role="status" className="retainer-alert-message">
+              Loading alerts…
+            </p>
+          )}
+          {alertsQuery.error && (
+            <div className="error-panel" role="alert">
+              {alertsQuery.error.message}
+              <button
+                type="button"
+                className="button button-quiet"
+                onClick={() => void alertsQuery.refetch()}
+              >
+                Retry
+              </button>
+            </div>
+          )}
+          {!alertsQuery.isLoading &&
+            !alertsQuery.error &&
+            !alertsQuery.data?.length && (
+              <p className="retainer-alert-message">No retainer alerts.</p>
+            )}
+          {!!alertsQuery.data?.length && (
+            <ul className="retainer-alert-list">
+              {alertsQuery.data.map(alert => (
+                <li
+                  key={`${alert.retainerId}-${alert.type}`}
+                  className={`retainer-alert-item ${alert.severity}`}
+                >
+                  <span
+                    className="retainer-alert-severity"
+                    aria-label={`${alert.severity} alert`}
+                  >
+                    {alert.severity === "critical" ? "!" : "•"}
+                  </span>
+                  <div className="retainer-alert-copy">
+                    <strong>{alert.retainerName}</strong>
+                    <span>{alert.type}</span>
+                    <p>{alert.message}</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="button button-quiet"
+                    onClick={() => setDetailId(alert.retainerId)}
+                    aria-label={`View ${alert.retainerName} details`}
+                  >
+                    Details
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </article>
 
         {/* Retainer Table */}
@@ -238,14 +367,17 @@ export default function Retainers({
               <span className="sr-only">Search retainers</span>
               <input
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={e => setQuery(e.target.value)}
                 placeholder="Search by name or client..."
               />
             </label>
 
             <label className="select-control directory-select">
               <span className="sr-only">Filter by status</span>
-              <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}>
+              <select
+                value={statusFilter}
+                onChange={e => setStatusFilter(e.target.value as StatusFilter)}
+              >
                 <option value="all">All statuses</option>
                 <option value="DRAFT">Draft</option>
                 <option value="ACTIVE">Active</option>
@@ -256,9 +388,17 @@ export default function Retainers({
             </label>
             <label className="select-control directory-select">
               <span className="sr-only">Filter by contract type</span>
-              <select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value as typeof typeFilter)}>
-                <option value="all">All types</option><option value="HOURS">Hours</option><option value="AMOUNT">Amount</option>
-              </select><ChevronDown size={13} />
+              <select
+                value={typeFilter}
+                onChange={event =>
+                  setTypeFilter(event.target.value as typeof typeFilter)
+                }
+              >
+                <option value="all">All types</option>
+                <option value="HOURS">Hours</option>
+                <option value="AMOUNT">Amount</option>
+              </select>
+              <ChevronDown size={13} />
             </label>
           </div>
 
@@ -275,25 +415,37 @@ export default function Retainers({
                   <th>Utilization</th>
                   <th>Period</th>
                   <th>Status</th>
-                  {canManage && <th><span className="sr-only">Actions</span></th>}
+                  {canManage && (
+                    <th>
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((retainer) => {
-                  const client = clients.find((c) => c.id === retainer.clientId);
-                  const project = retainer.projectId ? projects.find((p) => p.id === retainer.projectId) : null;
+                {filtered.map(retainer => {
+                  const client = clients.find(c => c.id === retainer.clientId);
+                  const project = retainer.projectId
+                    ? projects.find(p => p.id === retainer.projectId)
+                    : null;
                   const usage = retainerUsages.get(retainer.id);
 
                   const contracted =
                     retainer.type === "HOURS"
-                      ? retainer.contractedHours == null ? "—" : `${formatNumber(retainer.contractedHours)}h`
-                      : retainer.contractedAmount == null ? "—" : `${retainer.currency} ${formatCurrency(retainer.contractedAmount, false, retainer.currency)}`;
+                      ? retainer.contractedHours == null
+                        ? "—"
+                        : `${formatNumber(retainer.contractedHours)}h`
+                      : retainer.contractedAmount == null
+                        ? "—"
+                        : `${retainer.currency} ${formatCurrency(retainer.contractedAmount, false, retainer.currency)}`;
 
                   const consumed = !usage
                     ? "—"
                     : retainer.type === "HOURS"
                       ? `${formatNumber(usage.approvedHours)}h`
-                      : usage.approvedAmount == null ? "—" : `${retainer.currency} ${formatCurrency(usage.approvedAmount, false, retainer.currency)}`;
+                      : usage.approvedAmount == null
+                        ? "—"
+                        : `${retainer.currency} ${formatCurrency(usage.approvedAmount, false, retainer.currency)}`;
 
                   const remaining =
                     retainer.type === "HOURS"
@@ -301,8 +453,8 @@ export default function Retainers({
                         ? `${formatNumber(usage.remainingHours)}h`
                         : "—"
                       : usage?.remainingAmount != null
-                      ? `${retainer.currency} ${formatCurrency(usage.remainingAmount, false, retainer.currency)}`
-                      : "—";
+                        ? `${retainer.currency} ${formatCurrency(usage.remainingAmount, false, retainer.currency)}`
+                        : "—";
 
                   const utilization = usage?.utilizationPercent;
                   const isOverage = usage?.exceedsContract || false;
@@ -312,16 +464,31 @@ export default function Retainers({
                       <td>
                         <div className="consultant-cell">
                           <div>
-                            <button type="button" className="button button-quiet retainer-detail-link" onClick={() => setDetailId(retainer.id)}>{retainer.name}</button>
-                            {project && <span className="table-subline">{project.name}</span>}
+                            <button
+                              type="button"
+                              className="button button-quiet retainer-detail-link"
+                              onClick={() => setDetailId(retainer.id)}
+                            >
+                              {retainer.name}
+                            </button>
+                            {project && (
+                              <span className="table-subline">
+                                {project.name}
+                              </span>
+                            )}
                           </div>
                         </div>
                       </td>
                       <td>
-                        <span className="role-cell">{client?.name || "Unknown Client"}</span>
+                        <span className="role-cell">
+                          {client?.name || "Unknown Client"}
+                        </span>
                       </td>
                       <td>
-                        <span className="badge" style={{ textTransform: "capitalize" }}>
+                        <span
+                          className="badge"
+                          style={{ textTransform: "capitalize" }}
+                        >
                           {retainer.type === "HOURS" ? "Hours" : "Amount"}
                         </span>
                       </td>
@@ -330,19 +497,27 @@ export default function Retainers({
                       </td>
                       <td className="number-cell">{consumed}</td>
                       <td className="number-cell">
-                        <span style={{ color: isOverage ? "#C53030" : undefined }}>
+                        <span
+                          style={{ color: isOverage ? "#C53030" : undefined }}
+                        >
                           {remaining}
                         </span>
                       </td>
                       <td>
                         <div className="utilization-cell">
-                          <strong style={{ color: isOverage ? "#C53030" : undefined }}>
-                            {utilization == null ? "—" : `${utilization.toFixed(1)}%`}
+                          <strong
+                            style={{ color: isOverage ? "#C53030" : undefined }}
+                          >
+                            {utilization == null
+                              ? "—"
+                              : `${utilization.toFixed(1)}%`}
                           </strong>
                           <span className="mini-progress">
                             <i
                               className={isOverage ? "is-danger" : ""}
-                              style={{ width: `${Math.min(utilization ?? 0, 100)}%` }}
+                              style={{
+                                width: `${Math.min(utilization ?? 0, 100)}%`,
+                              }}
                             />
                           </span>
                         </div>
@@ -358,10 +533,10 @@ export default function Retainers({
                             retainer.status === "ACTIVE"
                               ? "success"
                               : retainer.status === "DRAFT"
-                              ? "neutral"
-                              : retainer.status === "EXPIRED"
-                              ? "warning"
-                              : "danger"
+                                ? "neutral"
+                                : retainer.status === "EXPIRED"
+                                  ? "warning"
+                                  : "danger"
                           }
                         >
                           {retainer.status === "ACTIVE" ? (
@@ -391,9 +566,11 @@ export default function Retainers({
                         <td style={{ position: "relative" }}>
                           <button
                             className="row-more"
-                            onClick={(e) => {
+                            onClick={e => {
                               e.stopPropagation();
-                              setActionMenu(actionMenu === retainer.id ? null : retainer.id);
+                              setActionMenu(
+                                actionMenu === retainer.id ? null : retainer.id
+                              );
                             }}
                             aria-label={`Actions for ${retainer.name}`}
                           >
@@ -406,7 +583,9 @@ export default function Retainers({
                                 Edit Contract
                               </button>
                               {retainer.status === "DRAFT" && (
-                                <button onClick={() => handleActivate(retainer)}>
+                                <button
+                                  onClick={() => handleActivate(retainer)}
+                                >
                                   <CheckCircle2 size={14} />
                                   Activate
                                 </button>
@@ -443,18 +622,40 @@ export default function Retainers({
                 {query || statusFilter !== "all" || typeFilter !== "all"
                   ? "Try adjusting your search or filter criteria."
                   : canManage
-                  ? "Create your first retainer agreement to start tracking contract usage."
-                  : "Retainer contracts will appear here once created."}
+                    ? "Create your first retainer agreement to start tracking contract usage."
+                    : "Retainer contracts will appear here once created."}
               </p>
             </div>
           )}
 
-          {usageLoading && <div className="sr-only" role="status">Loading contract usage</div>}
-          {usageError && <div className="error-panel" role="alert" style={{ margin: 16, padding: 12 }}>Some contract usage could not be loaded. <button type="button" className="button button-quiet" onClick={() => void Promise.all(usageQueries.map((result) => result.refetch()))}>Retry usage</button></div>}
+          {usageLoading && (
+            <div className="sr-only" role="status">
+              Loading contract usage
+            </div>
+          )}
+          {usageError && (
+            <div
+              className="error-panel"
+              role="alert"
+              style={{ margin: 16, padding: 12 }}
+            >
+              Some contract usage could not be loaded.{" "}
+              <button
+                type="button"
+                className="button button-quiet"
+                onClick={() =>
+                  void Promise.all(usageQueries.map(result => result.refetch()))
+                }
+              >
+                Retry usage
+              </button>
+            </div>
+          )}
           {filtered.length > 0 && (
             <div className="table-footer">
               <span>
-                Showing {filtered.length} of {retainers.length} retainer agreements
+                Showing {filtered.length} of {retainers.length} retainer
+                agreements
               </span>
             </div>
           )}
@@ -462,46 +663,269 @@ export default function Retainers({
       </div>
 
       {detailId && (
-        <div className="drawer-scrim" onMouseDown={(event) => { if (event.target === event.currentTarget) setDetailId(null); }}>
-          <aside className="detail-drawer retainer-detail-drawer" role="dialog" aria-modal="true" aria-labelledby="retainer-detail-title">
+        <div
+          className="drawer-scrim"
+          onMouseDown={event => {
+            if (event.target === event.currentTarget) setDetailId(null);
+          }}
+        >
+          <aside
+            className="detail-drawer retainer-detail-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="retainer-detail-title"
+          >
             <div className="retainer-detail-header">
-              <div><span className="panel-eyebrow">Retainer details</span><h2 id="retainer-detail-title">{detailQuery.data?.name ?? "Contract overview"}</h2></div>
-              <button type="button" className="icon-button" onClick={() => setDetailId(null)} aria-label="Close retainer details"><X size={18} /></button>
+              <div>
+                <span className="panel-eyebrow">Retainer details</span>
+                <h2 id="retainer-detail-title">
+                  {detailQuery.data?.name ?? "Contract overview"}
+                </h2>
+              </div>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setDetailId(null)}
+                aria-label="Close retainer details"
+              >
+                <X size={18} />
+              </button>
             </div>
-            {detailQuery.isLoading ? <div role="status" aria-label="Loading retainer details"><div className="overview-skeleton-block" /><div className="overview-skeleton-block" style={{ marginTop: 12 }} /></div> : null}
-            {detailQuery.error ? <div className="error-panel" role="alert">{detailQuery.error.message}<button type="button" className="button button-quiet" onClick={() => void detailQuery.refetch()}>Retry</button></div> : null}
-            {detailQuery.data && (() => {
-              const record = detailQuery.data;
-              const usage = retainerUsages.get(record.id);
-              const client = clients.find((item) => item.id === record.clientId);
-              const project = record.projectId ? projects.find((item) => item.id === record.projectId) : null;
-              const alerts = alertsQuery.data?.filter((alert) => alert.retainerId === record.id) ?? [];
-              const utilization = usage?.utilizationPercent;
-              const contracted = record.type === "HOURS" ? record.contractedHours == null ? "—" : `${formatNumber(record.contractedHours)} hours` : record.contractedAmount == null ? "—" : `${record.currency} ${formatCurrency(record.contractedAmount, false, record.currency)}`;
-              const consumed = usage ? record.type === "HOURS" ? `${formatNumber(usage.approvedHours)} hours` : usage.approvedAmount == null ? "—" : `${record.currency} ${formatCurrency(usage.approvedAmount, false, record.currency)}` : usageLoading ? "Loading usage…" : usageError ? "Usage unavailable" : "—";
-              const remaining = usage ? record.type === "HOURS" ? usage.remainingHours == null ? "—" : `${formatNumber(usage.remainingHours)} hours` : usage.remainingAmount == null ? "—" : `${record.currency} ${formatCurrency(usage.remainingAmount, false, record.currency)}` : "—";
-              return <>
-                <div className="retainer-detail-status"><StatusBadge tone={record.status === "ACTIVE" ? "success" : record.status === "EXPIRED" ? "warning" : record.status === "TERMINATED" ? "danger" : "neutral"}>{record.status}</StatusBadge><span>{record.type === "HOURS" ? "Hour-based contract" : "Amount-based contract"}</span></div>
-                <dl className="retainer-detail-list">
-                  <DetailRow key="client" label="Client" value={client?.name ?? "Unavailable"} />
-                  <DetailRow key="project" label="Project" value={project?.name ?? (record.projectId ? "Unavailable" : "Client-wide") } />
-                  <DetailRow key="period" label="Contract period" value={`${record.startDate} to ${record.endDate}`} />
-                  <DetailRow key="frequency" label="Billing frequency" value={record.billingFrequency} />
-                  <DetailRow key="rollover" label="Rollover" value={record.rolloverAllowed ? "Allowed" : "Not allowed"} />
-                  <DetailRow key="threshold" label="Alert threshold" value={`${record.alertThresholdPercent}%`} />
-                  <DetailRow key="contracted" label="Contracted" value={contracted} />
-                  <DetailRow key="usage" label="Approved usage" value={consumed} />
-                  <DetailRow key="remaining" label="Remaining" value={remaining} />
-                </dl>
-                <section className="retainer-detail-usage" aria-label="Contract utilization">
-                  <div><strong>Utilization</strong><b>{utilization == null ? "—" : `${utilization.toFixed(1)}%`}</b></div>
-                  <div className="retainer-detail-progress" role="progressbar" aria-label="Retainer utilization" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(utilization ?? 0, 100)}><span className={usage?.exceedsContract ? "is-exceeded" : ""} style={{ width: `${Math.min(utilization ?? 0, 100)}%` }} /></div>
-                  {usage?.exceedsContract && <p className="retainer-exceeded" role="status">Contract limit exceeded.</p>}
-                </section>
-                <section className="retainer-detail-alerts"><h3>Alerts</h3>{alertsQuery.isLoading ? <p>Loading alerts…</p> : alertsQuery.error ? <p role="alert">Alerts could not be loaded.</p> : alerts.length ? <ul>{alerts.map((alert) => <li key={alert.type}><StatusBadge tone={alert.severity === "critical" ? "danger" : "warning"}>{alert.type}</StatusBadge><span>{alert.message}</span></li>)}</ul> : <p>No active alerts for this retainer.</p>}</section>
-                {canManage && <div className="retainer-detail-actions"><button type="button" className="button button-quiet" onClick={() => { openEdit(record); setDetailId(null); }}><Edit3 size={15} /> Edit</button>{record.status === "DRAFT" && <button type="button" className="button button-primary" onClick={() => void handleActivate(record)}><CheckCircle2 size={15} /> Activate</button>}{record.status !== "TERMINATED" && <button type="button" className="button button-danger" onClick={() => void handleTerminate(record)}><XCircle size={15} /> Terminate</button>}</div>}
-              </>;
-            })()}
+            {detailQuery.isLoading ? (
+              <div role="status" aria-label="Loading retainer details">
+                <div className="overview-skeleton-block" />
+                <div
+                  className="overview-skeleton-block"
+                  style={{ marginTop: 12 }}
+                />
+              </div>
+            ) : null}
+            {detailQuery.error ? (
+              <div className="error-panel" role="alert">
+                {detailQuery.error.message}
+                <button
+                  type="button"
+                  className="button button-quiet"
+                  onClick={() => void detailQuery.refetch()}
+                >
+                  Retry
+                </button>
+              </div>
+            ) : null}
+            {detailQuery.data &&
+              (() => {
+                const record = detailQuery.data;
+                const usage = retainerUsages.get(record.id);
+                const client = clients.find(
+                  item => item.id === record.clientId
+                );
+                const project = record.projectId
+                  ? projects.find(item => item.id === record.projectId)
+                  : null;
+                const alerts =
+                  alertsQuery.data?.filter(
+                    alert => alert.retainerId === record.id
+                  ) ?? [];
+                const utilization = usage?.utilizationPercent;
+                const contracted =
+                  record.type === "HOURS"
+                    ? record.contractedHours == null
+                      ? "—"
+                      : `${formatNumber(record.contractedHours)} hours`
+                    : record.contractedAmount == null
+                      ? "—"
+                      : `${record.currency} ${formatCurrency(record.contractedAmount, false, record.currency)}`;
+                const consumed = usage
+                  ? record.type === "HOURS"
+                    ? `${formatNumber(usage.approvedHours)} hours`
+                    : usage.approvedAmount == null
+                      ? "—"
+                      : `${record.currency} ${formatCurrency(usage.approvedAmount, false, record.currency)}`
+                  : usageLoading
+                    ? "Loading usage…"
+                    : usageError
+                      ? "Usage unavailable"
+                      : "—";
+                const remaining = usage
+                  ? record.type === "HOURS"
+                    ? usage.remainingHours == null
+                      ? "—"
+                      : `${formatNumber(usage.remainingHours)} hours`
+                    : usage.remainingAmount == null
+                      ? "—"
+                      : `${record.currency} ${formatCurrency(usage.remainingAmount, false, record.currency)}`
+                  : "—";
+                return (
+                  <>
+                    <div className="retainer-detail-status">
+                      <StatusBadge
+                        tone={
+                          record.status === "ACTIVE"
+                            ? "success"
+                            : record.status === "EXPIRED"
+                              ? "warning"
+                              : record.status === "TERMINATED"
+                                ? "danger"
+                                : "neutral"
+                        }
+                      >
+                        {record.status}
+                      </StatusBadge>
+                      <span>
+                        {record.type === "HOURS"
+                          ? "Hour-based contract"
+                          : "Amount-based contract"}
+                      </span>
+                    </div>
+                    <dl className="retainer-detail-list">
+                      <DetailRow
+                        key="client"
+                        label="Client"
+                        value={client?.name ?? "Unavailable"}
+                      />
+                      <DetailRow
+                        key="project"
+                        label="Project"
+                        value={
+                          project?.name ??
+                          (record.projectId ? "Unavailable" : "Client-wide")
+                        }
+                      />
+                      <DetailRow
+                        key="period"
+                        label="Contract period"
+                        value={`${record.startDate} to ${record.endDate}`}
+                      />
+                      <DetailRow
+                        key="frequency"
+                        label="Billing frequency"
+                        value={record.billingFrequency}
+                      />
+                      <DetailRow
+                        key="rollover"
+                        label="Rollover"
+                        value={
+                          record.rolloverAllowed ? "Allowed" : "Not allowed"
+                        }
+                      />
+                      <DetailRow
+                        key="threshold"
+                        label="Alert threshold"
+                        value={`${record.alertThresholdPercent}%`}
+                      />
+                      <DetailRow
+                        key="contracted"
+                        label="Contracted"
+                        value={contracted}
+                      />
+                      <DetailRow
+                        key="usage"
+                        label="Approved usage"
+                        value={consumed}
+                      />
+                      <DetailRow
+                        key="remaining"
+                        label="Remaining"
+                        value={remaining}
+                      />
+                    </dl>
+                    <section
+                      className="retainer-detail-usage"
+                      aria-label="Contract utilization"
+                    >
+                      <div>
+                        <strong>Utilization</strong>
+                        <b>
+                          {utilization == null
+                            ? "—"
+                            : `${utilization.toFixed(1)}%`}
+                        </b>
+                      </div>
+                      <div
+                        className="retainer-detail-progress"
+                        role="progressbar"
+                        aria-label="Retainer utilization"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={Math.min(utilization ?? 0, 100)}
+                      >
+                        <span
+                          className={
+                            usage?.exceedsContract ? "is-exceeded" : ""
+                          }
+                          style={{
+                            width: `${Math.min(utilization ?? 0, 100)}%`,
+                          }}
+                        />
+                      </div>
+                      {usage?.exceedsContract && (
+                        <p className="retainer-exceeded" role="status">
+                          Contract limit exceeded.
+                        </p>
+                      )}
+                    </section>
+                    <section className="retainer-detail-alerts">
+                      <h3>Alerts</h3>
+                      {alertsQuery.isLoading ? (
+                        <p>Loading alerts…</p>
+                      ) : alertsQuery.error ? (
+                        <p role="alert">Alerts could not be loaded.</p>
+                      ) : alerts.length ? (
+                        <ul>
+                          {alerts.map(alert => (
+                            <li key={alert.type}>
+                              <StatusBadge
+                                tone={
+                                  alert.severity === "critical"
+                                    ? "danger"
+                                    : "warning"
+                                }
+                              >
+                                {alert.type}
+                              </StatusBadge>
+                              <span>{alert.message}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p>No active alerts for this retainer.</p>
+                      )}
+                    </section>
+                    {canManage && (
+                      <div className="retainer-detail-actions">
+                        <button
+                          type="button"
+                          className="button button-quiet"
+                          onClick={() => {
+                            openEdit(record);
+                            setDetailId(null);
+                          }}
+                        >
+                          <Edit3 size={15} /> Edit
+                        </button>
+                        {record.status === "DRAFT" && (
+                          <button
+                            type="button"
+                            className="button button-primary"
+                            onClick={() => void handleActivate(record)}
+                          >
+                            <CheckCircle2 size={15} /> Activate
+                          </button>
+                        )}
+                        {record.status !== "TERMINATED" && (
+                          <button
+                            type="button"
+                            className="button button-danger"
+                            onClick={() => void handleTerminate(record)}
+                          >
+                            <XCircle size={15} /> Terminate
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
           </aside>
         </div>
       )}
@@ -509,7 +933,10 @@ export default function Retainers({
       {/* Form Drawer */}
       {formOpen && (
         <div className="drawer-scrim" onClick={() => setFormOpen(false)}>
-          <aside className="detail-drawer form-drawer" onClick={(e) => e.stopPropagation()}>
+          <aside
+            className="detail-drawer form-drawer"
+            onClick={e => e.stopPropagation()}
+          >
             <RetainerForm
               record={formRecord}
               records={retainers}
@@ -545,10 +972,29 @@ export default function Retainers({
   );
 }
 
-function SummaryCount({ label, count, caption }: { label: string; count: number; caption: string }) {
-  return <div className="directory-summary-item"><span className="summary-label">{label}</span><strong>{count}</strong><small>{caption}</small></div>;
+function SummaryCount({
+  label,
+  count,
+  caption,
+}: {
+  label: string;
+  count: number;
+  caption: string;
+}) {
+  return (
+    <div className="directory-summary-item">
+      <span className="summary-label">{label}</span>
+      <strong>{count}</strong>
+      <small>{caption}</small>
+    </div>
+  );
 }
 
 function DetailRow({ label, value }: { label: string; value: string }) {
-  return <div><dt>{label}</dt><dd>{value}</dd></div>;
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
 }

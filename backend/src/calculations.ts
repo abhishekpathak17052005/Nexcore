@@ -1,8 +1,18 @@
-export type ReportingPeriod = "this-week" | "this-month" | "last-month" | "this-quarter" | "custom";
+export type ReportingPeriod =
+  | "this-week"
+  | "this-month"
+  | "last-month"
+  | "this-quarter"
+  | "custom";
 export type CurrencyCode = "USD" | "EUR" | "GBP" | "INR";
 
-export function utilizationFormula(billableHours: number, availableHours: number): number | null {
-  return availableHours > 0 ? Math.round((billableHours / availableHours) * 1000) / 10 : null;
+export function utilizationFormula(
+  billableHours: number,
+  availableHours: number
+): number | null {
+  return availableHours > 0
+    ? Math.round((billableHours / availableHours) * 1000) / 10
+    : null;
 }
 
 export interface AttendanceBillableSession {
@@ -16,28 +26,46 @@ export function sumAttendanceMinutesInRange(
   sessions: AttendanceBillableSession[],
   from: Date,
   to: Date,
-  now = new Date(),
+  now = new Date()
 ) {
   const rangeStart = from.getTime();
   const rangeEnd = Math.min(to.getTime(), now.getTime());
   return sessions.reduce((total, session) => {
     const sessionStart = Math.max(session.signInAt.getTime(), rangeStart);
-    const sessionEnd = Math.min(session.signOutAt?.getTime() ?? now.getTime(), rangeEnd);
+    const sessionEnd = Math.min(
+      session.signOutAt?.getTime() ?? now.getTime(),
+      rangeEnd
+    );
     return total + Math.max(0, Math.floor((sessionEnd - sessionStart) / 60000));
   }, 0);
 }
 
-export function summarizeAttendanceBillableHours(sessions: AttendanceBillableSession[], now = new Date()) {
+export function summarizeAttendanceBillableHours(
+  sessions: AttendanceBillableSession[],
+  now = new Date()
+) {
   const minutesByDate = new Map<string, number>();
   for (const session of sessions) {
     const minutes = session.signOutAt
       ? session.durationMinutes
-      : Math.max(0, Math.floor((now.getTime() - session.signInAt.getTime()) / 60000));
-    minutesByDate.set(session.workDate, (minutesByDate.get(session.workDate) ?? 0) + minutes);
+      : Math.max(
+          0,
+          Math.floor((now.getTime() - session.signInAt.getTime()) / 60000)
+        );
+    minutesByDate.set(
+      session.workDate,
+      (minutesByDate.get(session.workDate) ?? 0) + minutes
+    );
   }
-  const dailyBillableMinutes = Array.from(minutesByDate, ([workDate, minutes]) => ({ workDate, minutes }));
+  const dailyBillableMinutes = Array.from(
+    minutesByDate,
+    ([workDate, minutes]) => ({ workDate, minutes })
+  );
   return {
-    totalBillableMinutes: dailyBillableMinutes.reduce((total, day) => total + day.minutes, 0),
+    totalBillableMinutes: dailyBillableMinutes.reduce(
+      (total, day) => total + day.minutes,
+      0
+    ),
     dailyBillableMinutes,
   };
 }
@@ -45,9 +73,12 @@ export function summarizeAttendanceBillableHours(sessions: AttendanceBillableSes
 export function summarizeAttendanceBillableHoursByUser(
   users: Array<{ userId: string; consultantId: string }>,
   sessions: Array<AttendanceBillableSession & { userId: string }>,
-  now = new Date(),
+  now = new Date()
 ) {
-  const sessionsByUser = new Map<string, Array<AttendanceBillableSession & { userId: string }>>();
+  const sessionsByUser = new Map<
+    string,
+    Array<AttendanceBillableSession & { userId: string }>
+  >();
   for (const session of sessions) {
     const userSessions = sessionsByUser.get(session.userId) ?? [];
     userSessions.push(session);
@@ -60,15 +91,14 @@ export function summarizeAttendanceBillableHoursByUser(
   }));
 }
 
-/**
- * Computes deterministic ISO date range (YYYY-MM-DD) for standard reporting periods.
- * Supports reference date injection for reproducible auditing and deterministic testing.
- */
 export function periodDateRange(
   period: ReportingPeriod,
   referenceDate: Date | string = new Date()
 ): { from: string; to: string } {
-  const ref = typeof referenceDate === "string" ? new Date(`${referenceDate}T12:00:00Z`) : new Date(referenceDate);
+  const ref =
+    typeof referenceDate === "string"
+      ? new Date(`${referenceDate}T12:00:00Z`)
+      : new Date(referenceDate);
   const year = ref.getUTCFullYear();
   const month = ref.getUTCMonth();
   const day = ref.getUTCDate();
@@ -81,10 +111,24 @@ export function periodDateRange(
       const dayOfWeek = ref.getUTCDay();
       const isoDay = dayOfWeek === 0 ? 7 : dayOfWeek;
       const monday = new Date(Date.UTC(year, month, day - (isoDay - 1)));
-      const sunday = new Date(Date.UTC(monday.getUTCFullYear(), monday.getUTCMonth(), monday.getUTCDate() + 6));
+      const sunday = new Date(
+        Date.UTC(
+          monday.getUTCFullYear(),
+          monday.getUTCMonth(),
+          monday.getUTCDate() + 6
+        )
+      );
       return {
-        from: formatDate(monday.getUTCFullYear(), monday.getUTCMonth(), monday.getUTCDate()),
-        to: formatDate(sunday.getUTCFullYear(), sunday.getUTCMonth(), sunday.getUTCDate()),
+        from: formatDate(
+          monday.getUTCFullYear(),
+          monday.getUTCMonth(),
+          monday.getUTCDate()
+        ),
+        to: formatDate(
+          sunday.getUTCFullYear(),
+          sunday.getUTCMonth(),
+          sunday.getUTCDate()
+        ),
       };
     }
     case "this-month": {
@@ -128,7 +172,7 @@ export function periodDateRange(
 /**
  * Calculates the number of working business days (Monday to Friday inclusive)
  * between two ISO date strings (YYYY-MM-DD). Both start and end dates are inclusive.
- * 
+ *
  * Note on Holidays & Leave:
  * Public holidays and individual approved leaves are not currently modeled in the database schema.
  * Capacity assumes all Monday-to-Friday weekdays are standard working days. Consultants on "On leave"
@@ -137,7 +181,12 @@ export function periodDateRange(
 export function countBusinessDays(from: string, to: string): number {
   const start = new Date(`${from}T00:00:00Z`);
   const end = new Date(`${to}T00:00:00Z`);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) return 0;
+  if (
+    Number.isNaN(start.getTime()) ||
+    Number.isNaN(end.getTime()) ||
+    start > end
+  )
+    return 0;
 
   let count = 0;
   const current = new Date(start);
@@ -156,7 +205,8 @@ export function calculatePeriodCapacity(
   period?: ReportingPeriod,
   dateRange?: { from?: string; to?: string }
 ): number {
-  if (!Number.isFinite(weeklyCapacityHours) || weeklyCapacityHours <= 0) return 0;
+  if (!Number.isFinite(weeklyCapacityHours) || weeklyCapacityHours <= 0)
+    return 0;
   const dailyCapacity = weeklyCapacityHours / 5;
 
   if (dateRange?.from && dateRange?.to) {
@@ -187,16 +237,34 @@ export function availableWorkingHours(
   dateRange?: { from?: string; to?: string }
 ): number {
   if (period || dateRange) {
-    return calculatePeriodCapacity(consultant.weeklyCapacityHours, period, dateRange);
+    return calculatePeriodCapacity(
+      consultant.weeklyCapacityHours,
+      period,
+      dateRange
+    );
   }
-  return Number.isFinite(consultant.availableHours) ? (consultant.availableHours as number) : consultant.weeklyCapacityHours * 4;
+  return Number.isFinite(consultant.availableHours)
+    ? (consultant.availableHours as number)
+    : consultant.weeklyCapacityHours * 4;
 }
 
-export function calculateConsultantUtilization(billableHours: number, availableHours: number): number | null {
+export function calculateConsultantUtilization(
+  billableHours: number,
+  availableHours: number
+): number | null {
   return utilizationFormula(billableHours, availableHours);
 }
 
-export function calculateEstimatedBillableRevenue(billableHours: number, billingRate: number): number | null {
-  if (!Number.isFinite(billableHours) || !Number.isFinite(billingRate) || billableHours < 0 || billingRate < 0) return null;
+export function calculateEstimatedBillableRevenue(
+  billableHours: number,
+  billingRate: number
+): number | null {
+  if (
+    !Number.isFinite(billableHours) ||
+    !Number.isFinite(billingRate) ||
+    billableHours < 0 ||
+    billingRate < 0
+  )
+    return null;
   return Math.round(billableHours * billingRate * 100) / 100;
 }

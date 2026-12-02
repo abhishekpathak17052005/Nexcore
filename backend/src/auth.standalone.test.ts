@@ -2,7 +2,12 @@ import "dotenv/config";
 import { describe, expect, it, beforeEach } from "vitest";
 import { appRouter } from "./routers";
 import { hashPassword, verifyPassword, normalizeEmail } from "./password";
-import { checkRateLimit, clearRateLimit, recordFailedAttempt, resetAllRateLimits } from "./rateLimiter";
+import {
+  checkRateLimit,
+  clearRateLimit,
+  recordFailedAttempt,
+  resetAllRateLimits,
+} from "./rateLimiter";
 import { COOKIE_NAME, NOT_ADMIN_ERR_MSG } from "@shared/const";
 import type { Request, Response } from "express";
 import type { User } from "./types";
@@ -52,13 +57,19 @@ describe("Standalone Password & Rate Limiter Security", () => {
   });
 
   it("enforces password length constraints", () => {
-    expect(() => hashPassword("short")).toThrow("Password must be at least 8 characters long.");
-    expect(() => hashPassword("a".repeat(129))).toThrow("Password must not exceed 128 characters.");
+    expect(() => hashPassword("short")).toThrow(
+      "Password must be at least 8 characters long."
+    );
+    expect(() => hashPassword("a".repeat(129))).toThrow(
+      "Password must not exceed 128 characters."
+    );
   });
 
   it("normalizes emails consistently", () => {
     expect(normalizeEmail("  Admin@Nexcore.IO  ")).toBe("admin@nexcore.io");
-    expect(normalizeEmail("User.Name+Tag@Domain.COM")).toBe("user.name+tag@domain.com");
+    expect(normalizeEmail("User.Name+Tag@Domain.COM")).toBe(
+      "user.name+tag@domain.com"
+    );
   });
 
   it("rate limits consecutive failed login attempts", () => {
@@ -76,7 +87,9 @@ describe("Standalone Password & Rate Limiter Security", () => {
     }
     expect(rateLimitError).toMatchObject({ code: "TOO_MANY_REQUESTS" });
     expect(rateLimitError).toBeInstanceOf(Error);
-    expect((rateLimitError as Error).message).toMatch(/^Too many requests\. Please try again in \d+ seconds\.$/);
+    expect((rateLimitError as Error).message).toMatch(
+      /^Too many requests\. Please try again in \d+ seconds\.$/
+    );
 
     // Clearing rate limit allows retry
     clearRateLimit(key);
@@ -170,7 +183,7 @@ describe("Authentication & Session Security Router", () => {
       caller.users.setRole({
         userId: "target-user",
         role: "admin",
-      }),
+      })
     ).rejects.toThrow(NOT_ADMIN_ERR_MSG);
 
     // Consultant can read utilization metrics, but receives no financial totals.
@@ -203,14 +216,14 @@ describe("Authentication & Session Security Router", () => {
       caller.users.setRole({
         userId: "admin-id-1",
         role: "user",
-      }),
+      })
     ).rejects.toThrow("You cannot change your own role.");
 
     await expect(
       caller.users.setStatus({
         userId: "admin-id-1",
         status: "disabled",
-      }),
+      })
     ).rejects.toThrow("You cannot disable your own account.");
   });
 });

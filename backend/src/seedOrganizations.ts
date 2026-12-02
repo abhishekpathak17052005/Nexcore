@@ -24,7 +24,8 @@ const TEST_ORGANIZATIONS: TestOrganization[] = [
   {
     name: "Acme Consulting",
     slug: "acme-consulting",
-    description: "Leading management consulting firm specializing in digital transformation",
+    description:
+      "Leading management consulting firm specializing in digital transformation",
     users: [
       {
         email: "admin@acme.nexcore.test",
@@ -55,7 +56,8 @@ const TEST_ORGANIZATIONS: TestOrganization[] = [
   {
     name: "TechVision Partners",
     slug: "techvision-partners",
-    description: "Boutique technology consulting firm focused on cloud and AI solutions",
+    description:
+      "Boutique technology consulting firm focused on cloud and AI solutions",
     users: [
       {
         email: "admin@techvision.nexcore.test",
@@ -86,7 +88,8 @@ const TEST_ORGANIZATIONS: TestOrganization[] = [
   {
     name: "Strategic Solutions Inc",
     slug: "strategic-solutions",
-    description: "Full-service business strategy and operations consulting firm",
+    description:
+      "Full-service business strategy and operations consulting firm",
     users: [
       {
         email: "admin@strategic.nexcore.test",
@@ -148,7 +151,8 @@ const TEST_ORGANIZATIONS: TestOrganization[] = [
   {
     name: "Global Edge Consulting",
     slug: "global-edge",
-    description: "International consulting firm with expertise in market expansion",
+    description:
+      "International consulting firm with expertise in market expansion",
     users: [
       {
         email: "admin@globaledge.nexcore.test",
@@ -236,7 +240,9 @@ async function seedOrganizations() {
         const existing = await usersCollection.findOne({ email: normalized });
 
         if (existing) {
-          console.log(`  [skip] ${testUser.name} (${testUser.role}) - already exists`);
+          console.log(
+            `  [skip] ${testUser.name} (${testUser.role}) - already exists`
+          );
           if (testUser.role === "admin" && !adminUserId) {
             adminUserId = existing._id as ObjectId;
           }
@@ -272,20 +278,22 @@ async function seedOrganizations() {
           adminUserId = userId;
         }
 
-        console.log(`  [created] ${testUser.name} (${testUser.role}) - ${testUser.email}`);
+        console.log(
+          `  [created] ${testUser.name} (${testUser.role}) - ${testUser.email}`
+        );
         totalUsersCreated++;
       }
 
       if (orgCreated && adminUserId) {
         await orgsCollection.updateOne(
           { _id: orgId },
-          { $set: { createdBy: adminUserId, updatedAt: new Date() } },
+          { $set: { createdBy: adminUserId, updatedAt: new Date() } }
         );
       }
     }
 
     console.log(
-      `\nOrganization seeding complete. Created ${totalOrgsCreated} orgs (skipped ${totalSkipped}), ${totalUsersCreated} users.`,
+      `\nOrganization seeding complete. Created ${totalOrgsCreated} orgs (skipped ${totalSkipped}), ${totalUsersCreated} users.`
     );
   } catch (error) {
     console.error("Error seeding organizations:", error);

@@ -66,7 +66,9 @@ async function seedTestUsers() {
       const existing = await usersCollection.findOne({ email: normalized });
 
       if (existing) {
-        console.log(`[skip] ${testUser.name} (${testUser.role}) - already exists`);
+        console.log(
+          `[skip] ${testUser.name} (${testUser.role}) - already exists`
+        );
         continue;
       }
 
@@ -90,7 +92,9 @@ async function seedTestUsers() {
         lastSignedIn: now,
       });
 
-      console.log(`[created] ${testUser.name} (${testUser.role}) - ${testUser.email}`);
+      console.log(
+        `[created] ${testUser.name} (${testUser.role}) - ${testUser.email}`
+      );
     }
 
     console.log("Test user seeding complete.");

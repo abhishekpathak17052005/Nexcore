@@ -3,7 +3,11 @@ import type { ObjectId } from "mongodb";
 export type UserRole = "admin" | "manager" | "finance" | "consultant" | "user";
 export type UserStatus = "active" | "disabled";
 export type MembershipStatus = "active" | "pending" | "rejected" | "unassigned";
-export type JoinRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
+export type JoinRequestStatus =
+  | "PENDING"
+  | "APPROVED"
+  | "REJECTED"
+  | "WITHDRAWN";
 export type NotificationType =
   | "JOIN_REQUEST_SUBMITTED"
   | "JOIN_REQUEST_APPROVED"

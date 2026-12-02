@@ -1,0 +1,791 @@
+import { COOKIE_NAME } from "@shared/const";
+import { TRPCError } from "@trpc/server";
+import { createHash, randomBytes, randomInt } from "node:crypto";
+import { z } from "zod";
+import { getSessionCookieOptions } from "../core/cookies";
+import { session } from "../core/session";
+import {
+  adminProcedure,
+  protectedProcedure,
+  publicProcedure,
+  router,
+} from "../core/trpc";
+import {
+  approveJoinRequest,
+  consumePasswordReset,
+  consumePasswordResetForUser,
+  countAdmins,
+  countUnreadNotifications,
+  createJoinRequest,
+  createOrganization,
+  createPasswordUser,
+  getActiveJoinRequestForUser,
+  getAuthUserByEmail,
+  getOrganizationById,
+  getOrganizationBySlug,
+  getUserById,
+  listJoinRequests,
+  listNotifications,
+  listUsers,
+  markAllNotificationsAsRead,
+  markNotificationAsRead,
+  rejectJoinRequest,
+  savePasswordReset,
+  searchOrganizations,
+  setUserRole,
+  setUserStatus,
+  updateOrganization,
+  upsertUser,
+  withdrawJoinRequest,
+} from "../db";
+import { sendPasswordChangeCodeEmail, sendPasswordResetEmail } from "../email";
+import { normalizeEmail, verifyPassword } from "../password";
+import { clearDistributedRateLimit, consumeRateLimit } from "../rateLimiter";
+import { userRole, userStatus } from "./schemas";
+
+export const authRouter = router({
+  me: publicProcedure.query(opts => opts.ctx.user),
+  canSetupAdmin: publicProcedure.query(async () => {
+    const adminCount = await countAdmins();
+    return { canSetup: adminCount === 0 };
+  }),
+  setupAdmin: publicProcedure
+    .input(
+      z.object({
+        name: z.string().trim().min(1, "Name is required").max(100),
+        email: z.string().trim().email("Invalid email address"),
+        password: z
+          .string()
+          .min(8, "Password must be at least 8 characters")
+          .max(128),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      if ((await countAdmins()) > 0) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Initial administrator setup has already been completed.",
+        });
+      }
+
+      const normalized = normalizeEmail(input.email);
+      if (await getAuthUserByEmail(normalized)) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "A user with this email address already exists.",
+        });
+      }
+
+      const user = await createPasswordUser({
+        name: input.name,
+        email: normalized,
+        password: input.password,
+        role: "admin",
+        membershipStatus: "active",
+      });
+
+      const token = await session.createSessionToken(user.openId, {
+        name: user.name || user.email || "",
+      });
+      ctx.res.cookie(COOKIE_NAME, token, getSessionCookieOptions(ctx.req));
+      return user;
+    }),
+  registerOrganization: publicProcedure
+    .input(
+      z.object({
+        organizationName: z
+          .string()
+          .trim()
+          .min(2, "Organization name must be at least 2 characters")
+          .max(100),
+        organizationSlug: z
+          .string()
+          .trim()
+          .min(2, "Identifier must be at least 2 characters")
+          .max(50),
+        description: z.string().trim().max(500).optional(),
+        adminName: z.string().trim().min(1, "Name is required").max(100),
+        adminEmail: z.string().trim().email("Invalid email address"),
+        password: z
+          .string()
+          .min(8, "Password must be at least 8 characters")
+          .max(128),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const slug = input.organizationSlug
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+      if (await getOrganizationBySlug(slug)) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: `Organization identifier "${slug}" is already taken. Please choose another.`,
+        });
+      }
+
+      const normalized = normalizeEmail(input.adminEmail);
+      if (await getAuthUserByEmail(normalized)) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "An account with this email address already exists.",
+        });
+      }
+
+      const user = await createPasswordUser({
+        name: input.adminName,
+        email: normalized,
+        password: input.password,
+        role: "admin",
+        membershipStatus: "active",
+      });
+
+      const org = await createOrganization({
+        name: input.organizationName,
+        slug,
+        description: input.description,
+        creatorUserId: user.id,
+      });
+
+      const token = await session.createSessionToken(user.openId, {
+        name: user.name || user.email || "",
+      });
+      ctx.res.cookie(COOKIE_NAME, token, getSessionCookieOptions(ctx.req));
+
+      return {
+        user: {
+          ...user,
+          organizationId: org.id,
+          membershipStatus: "active" as const,
+        },
+        organization: org,
+      };
+    }),
+  signup: publicProcedure
+    .input(
+      z.object({
+        name: z.string().trim().min(1, "Name is required").max(100),
+        email: z.string().trim().email("Invalid email address"),
+        password: z
+          .string()
+          .min(8, "Password must be at least 8 characters")
+          .max(128),
+        organizationId: z.string().optional(),
+        requestedRole: userRole.optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const normalized = normalizeEmail(input.email);
+      if (await getAuthUserByEmail(normalized)) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "An account with this email address already exists.",
+        });
+      }
+
+      const user = await createPasswordUser({
+        name: input.name,
+        email: normalized,
+        password: input.password,
+        role: "user",
+        membershipStatus: input.organizationId ? "pending" : "unassigned",
+        organizationId: input.organizationId ?? null,
+      });
+
+      if (input.organizationId) {
+        try {
+          await createJoinRequest({
+            organizationId: input.organizationId,
+            userId: user.id,
+            userName: input.name,
+            userEmail: normalized,
+            requestedRole: input.requestedRole ?? "consultant",
+          });
+        } catch (err) {
+          console.warn("[Signup] Error creating join request:", err);
+        }
+      }
+
+      const token = await session.createSessionToken(user.openId, {
+        name: user.name || user.email || "",
+      });
+      ctx.res.cookie(COOKIE_NAME, token, getSessionCookieOptions(ctx.req));
+      return user;
+    }),
+  login: publicProcedure
+    .input(
+      z.object({
+        email: z.string().trim().email("Invalid email address"),
+        password: z.string().min(1, "Password is required"),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const ip = ctx.req.ip || ctx.req.socket?.remoteAddress || "127.0.0.1";
+      const normalized = normalizeEmail(input.email);
+      const rateLimitKey = `${ip}:${normalized}`;
+
+      await consumeRateLimit(rateLimitKey);
+
+      const user = await getAuthUserByEmail(normalized);
+      if (
+        !user ||
+        !user.passwordHash ||
+        !user.passwordSalt ||
+        !verifyPassword(input.password, user.passwordHash, user.passwordSalt)
+      ) {
+        throw new TRPCError({
+          code: "UNAUTHORIZED",
+          message: "Invalid email or password.",
+        });
+      }
+      if (user.status === "disabled") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Account is disabled. Please contact your administrator.",
+        });
+      }
+
+      await clearDistributedRateLimit(rateLimitKey);
+
+      const token = await session.createSessionToken(user.openId, {
+        name: user.name || user.email || "",
+      });
+      ctx.res.cookie(COOKIE_NAME, token, getSessionCookieOptions(ctx.req));
+      await upsertUser({ openId: user.openId, lastSignedIn: new Date() });
+
+      return {
+        id: user._id.toHexString(),
+        openId: user.openId,
+        employeeId:
+          user.employeeId ??
+          `NX-${user._id.toHexString().slice(-12).toUpperCase()}`,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        status: user.status ?? "active",
+        membershipStatus: user.membershipStatus,
+        organizationId: user.organizationId?.toHexString() ?? null,
+        consultantId: user.consultantId?.toHexString() ?? null,
+      };
+    }),
+  requestPasswordReset: publicProcedure
+    .input(
+      z.object({ email: z.string().trim().email("Invalid email address") })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const normalizedEmail = normalizeEmail(input.email);
+      const ip = ctx.req.ip || ctx.req.socket?.remoteAddress || "127.0.0.1";
+      await consumeRateLimit(`password-reset:${ip}:${normalizedEmail}`);
+
+      const consoleOtp =
+        process.env.PASSWORD_RESET_CONSOLE_OTP === "true" &&
+        process.env.NODE_ENV !== "production";
+      const user = await getAuthUserByEmail(normalizedEmail);
+      if (!user?.passwordHash || !user.email) {
+        console.info(
+          "[Password Reset] Skipped email delivery: no active password account matched the requested email."
+        );
+        return {
+          success: true,
+          delivery: consoleOtp ? "console" : "email",
+        } as const;
+      }
+
+      const token = consoleOtp
+        ? String(randomInt(100000, 1000000))
+        : randomBytes(32).toString("hex");
+      const tokenHash = createHash("sha256").update(token).digest("hex");
+      await savePasswordReset(
+        user._id.toHexString(),
+        tokenHash,
+        new Date(Date.now() + (consoleOtp ? 15 : 60) * 60 * 1000)
+      );
+      if (consoleOtp) {
+        const maskedEmail = normalizedEmail.replace(/^(.).+(@.*)$/, "$1***$2");
+        console.info(
+          `[Password Reset] OTP for ${maskedEmail}: ${token} (expires in 15 minutes)`
+        );
+        return { success: true, delivery: "console" } as const;
+      }
+
+      const originHeader =
+        typeof ctx.req.headers.origin === "string"
+          ? ctx.req.headers.origin
+          : "";
+      const appUrl =
+        process.env.APP_URL || process.env.FRONTEND_URL || originHeader || "";
+      await sendPasswordResetEmail({ to: user.email, appUrl, token });
+      return { success: true, delivery: "email" } as const;
+    }),
+  resetPassword: publicProcedure
+    .input(
+      z
+        .object({
+          token: z.string().min(1).optional(),
+          code: z
+            .string()
+            .regex(/^\d{6}$/)
+            .optional(),
+          password: z.string().min(8).max(128),
+        })
+        .refine(
+          input => Boolean(input.token) !== Boolean(input.code),
+          "Provide either a reset token or a six-digit code."
+        )
+    )
+    .mutation(async ({ ctx, input }) => {
+      const ip = ctx.req.ip || ctx.req.socket?.remoteAddress || "127.0.0.1";
+      await consumeRateLimit(`reset-password:${ip}`);
+      const tokenHash = createHash("sha256")
+        .update(input.code ?? input.token!)
+        .digest("hex");
+      if (!(await consumePasswordReset(tokenHash, input.password))) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message:
+            "This reset code or link is invalid or expired. Please request a new one.",
+        });
+      }
+      return { success: true } as const;
+    }),
+  requestPasswordChangeCode: protectedProcedure.mutation(async ({ ctx }) => {
+    const email = ctx.user.email;
+    if (!email)
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message:
+          "Add an email address to your account before changing your password.",
+      });
+    await consumeRateLimit(`password-change-code:${ctx.user.id}`);
+
+    const consoleOtp =
+      process.env.PASSWORD_RESET_CONSOLE_OTP === "true" &&
+      process.env.NODE_ENV !== "production";
+    const code = String(randomInt(100000, 1000000));
+    const tokenHash = createHash("sha256").update(code).digest("hex");
+    await savePasswordReset(
+      ctx.user.id,
+      tokenHash,
+      new Date(Date.now() + 10 * 60 * 1000)
+    );
+    if (consoleOtp) {
+      const maskedEmail = email.replace(/^(.).+(@.*)$/, "$1***$2");
+      console.info(
+        `[Password Change] OTP for ${maskedEmail}: ${code} (expires in 10 minutes)`
+      );
+      return { success: true, delivery: "console" } as const;
+    }
+
+    await sendPasswordChangeCodeEmail({ to: email, code });
+    return { success: true, delivery: "email" } as const;
+  }),
+  changePasswordWithCode: protectedProcedure
+    .input(
+      z.object({
+        code: z.string().regex(/^\d{6}$/),
+        password: z.string().min(8).max(128),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const rateLimitKey = `password-change-verify:${ctx.user.id}`;
+      await consumeRateLimit(rateLimitKey);
+      const tokenHash = createHash("sha256").update(input.code).digest("hex");
+      if (
+        !(await consumePasswordResetForUser(
+          ctx.user.id,
+          tokenHash,
+          input.password
+        ))
+      ) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message:
+            "The code is invalid or expired. Request a new code and try again.",
+        });
+      }
+      await clearDistributedRateLimit(`password-change-code:${ctx.user.id}`);
+      await clearDistributedRateLimit(rateLimitKey);
+      return { success: true } as const;
+    }),
+  logout: publicProcedure.mutation(({ ctx }) => {
+    const cookieOptions = getSessionCookieOptions(ctx.req);
+    ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
+    return { success: true } as const;
+  }),
+});
+
+export const organizationsRouter = router({
+  create: protectedProcedure
+    .input(
+      z.object({
+        name: z
+          .string()
+          .trim()
+          .min(2, "Name must be at least 2 characters")
+          .max(100),
+        slug: z
+          .string()
+          .trim()
+          .min(2, "Identifier must be at least 2 characters")
+          .max(50),
+        description: z.string().trim().max(500).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.organizationId && ctx.user.membershipStatus === "active") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "You already belong to an active organization.",
+        });
+      }
+      try {
+        return await createOrganization({
+          name: input.name,
+          slug: input.slug,
+          description: input.description,
+          creatorUserId: ctx.user.id,
+        });
+      } catch (error) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Failed to create organization",
+        });
+      }
+    }),
+  search: publicProcedure
+    .input(
+      z.object({
+        query: z.string().default(""),
+        limit: z.number().int().min(1).max(50).default(20),
+      })
+    )
+    .query(({ input }) => searchOrganizations(input.query, input.limit)),
+  get: publicProcedure
+    .input(z.object({ slug: z.string().optional(), id: z.string().optional() }))
+    .query(async ({ input }) => {
+      if (input.slug) {
+        const org = await getOrganizationBySlug(input.slug);
+        if (!org)
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Organization not found",
+          });
+        return {
+          id: org.id,
+          name: org.name,
+          slug: org.slug,
+          description: org.description,
+        };
+      }
+      if (input.id) {
+        const org = await getOrganizationById(input.id);
+        if (!org)
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Organization not found",
+          });
+        return {
+          id: org.id,
+          name: org.name,
+          slug: org.slug,
+          description: org.description,
+        };
+      }
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Either id or slug must be provided",
+      });
+    }),
+  current: protectedProcedure.query(({ ctx }) => {
+    if (!ctx.user.organizationId) return null;
+    return getOrganizationById(ctx.user.organizationId);
+  }),
+  update: adminProcedure
+    .input(
+      z.object({
+        name: z
+          .string()
+          .trim()
+          .min(2, "Name must be at least 2 characters")
+          .max(100),
+        description: z.string().trim().max(500).optional().nullable(),
+      })
+    )
+    .mutation(({ ctx, input }) => {
+      if (!ctx.user.organizationId) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "You are not assigned to an organization.",
+        });
+      }
+      return updateOrganization({
+        organizationId: ctx.user.organizationId,
+        name: input.name,
+        description: input.description,
+      });
+    }),
+});
+
+export const joinRequestsRouter = router({
+  submit: protectedProcedure
+    .input(
+      z.object({
+        organizationId: z.string().min(1),
+        requestedRole: userRole.optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.membershipStatus === "active") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "You are already an active member of an organization.",
+        });
+      }
+      try {
+        return await createJoinRequest({
+          organizationId: input.organizationId,
+          userId: ctx.user.id,
+          userName: ctx.user.name || "Employee",
+          userEmail: ctx.user.email || "",
+          requestedRole: input.requestedRole,
+        });
+      } catch (error) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Failed to submit join request",
+        });
+      }
+    }),
+  myRequest: protectedProcedure.query(({ ctx }) =>
+    getActiveJoinRequestForUser(ctx.user.id)
+  ),
+  withdraw: protectedProcedure
+    .input(z.object({ requestId: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      try {
+        return await withdrawJoinRequest({
+          requestId: input.requestId,
+          userId: ctx.user.id,
+        });
+      } catch (error) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Failed to withdraw request",
+        });
+      }
+    }),
+  list: adminProcedure
+    .input(
+      z
+        .object({
+          status: z
+            .enum(["PENDING", "APPROVED", "REJECTED", "WITHDRAWN"])
+            .optional(),
+        })
+        .optional()
+    )
+    .query(({ ctx, input }) => {
+      if (!ctx.user.organizationId) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Only organization administrators can view join requests.",
+        });
+      }
+      return listJoinRequests(ctx.user.organizationId, input?.status);
+    }),
+  approve: adminProcedure
+    .input(
+      z.object({
+        requestId: z.string().min(1),
+        assignedRole: userRole,
+        consultantId: z.string().nullable().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user.organizationId) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message:
+            "Only organization administrators can approve join requests.",
+        });
+      }
+      try {
+        return await approveJoinRequest({
+          requestId: input.requestId,
+          reviewerAdminId: ctx.user.id,
+          assignedRole: input.assignedRole,
+          consultantId: input.consultantId,
+        });
+      } catch (error) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Failed to approve request",
+        });
+      }
+    }),
+  reject: adminProcedure
+    .input(
+      z.object({
+        requestId: z.string().min(1),
+        reason: z.string().trim().max(1000).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user.organizationId) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Only organization administrators can reject join requests.",
+        });
+      }
+      try {
+        return await rejectJoinRequest({
+          requestId: input.requestId,
+          reviewerAdminId: ctx.user.id,
+          reason: input.reason,
+        });
+      } catch (error) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message:
+            error instanceof Error ? error.message : "Failed to reject request",
+        });
+      }
+    }),
+});
+
+export const notificationsRouter = router({
+  list: protectedProcedure
+    .input(
+      z
+        .object({ limit: z.number().int().min(1).max(100).default(50) })
+        .default({ limit: 50 })
+    )
+    .query(({ ctx, input }) => listNotifications(ctx.user.id, input.limit)),
+  unreadCount: protectedProcedure.query(async ({ ctx }) => ({
+    count: await countUnreadNotifications(ctx.user.id),
+  })),
+  markAsRead: protectedProcedure
+    .input(z.object({ id: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => ({
+      success: await markNotificationAsRead(input.id, ctx.user.id),
+    })),
+  markAllAsRead: protectedProcedure.mutation(async ({ ctx }) => ({
+    updatedCount: await markAllNotificationsAsRead(ctx.user.id),
+  })),
+});
+
+export const usersRouter = router({
+  list: adminProcedure.query(({ ctx }) =>
+    listUsers(ctx.user.organizationId ?? undefined)
+  ),
+  create: adminProcedure
+    .input(
+      z.object({
+        name: z.string().trim().min(1, "Name is required").max(100),
+        email: z.string().trim().email("Invalid email address"),
+        password: z
+          .string()
+          .min(8, "Password must be at least 8 characters")
+          .max(128),
+        role: userRole,
+        consultantId: z.string().min(1).nullable().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      if (input.role === "consultant" && !input.consultantId) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "A consultant role requires a consultant record assignment.",
+        });
+      }
+      try {
+        return await createPasswordUser({
+          name: input.name,
+          email: input.email,
+          password: input.password,
+          role: input.role,
+          consultantId: input.consultantId,
+          organizationId: ctx.user.organizationId ?? null,
+          membershipStatus: ctx.user.organizationId ? "active" : "unassigned",
+        });
+      } catch (error) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message:
+            error instanceof Error ? error.message : "Failed to create user",
+        });
+      }
+    }),
+  setRole: adminProcedure
+    .input(
+      z.object({
+        userId: z.string().min(1),
+        role: userRole,
+        consultantId: z.string().min(1).nullable().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.id === input.userId)
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "You cannot change your own role.",
+        });
+      if (input.role === "consultant" && !input.consultantId) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "A consultant role requires a consultant record assignment.",
+        });
+      }
+      const target = await getUserById(input.userId);
+      if (!target)
+        throw new TRPCError({ code: "NOT_FOUND", message: "User not found." });
+      if (
+        ctx.user.organizationId &&
+        target.organizationId &&
+        ctx.user.organizationId !== target.organizationId
+      ) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Cannot manage users of another organization.",
+        });
+      }
+      return setUserRole(input.userId, input.role, input.consultantId);
+    }),
+  setStatus: adminProcedure
+    .input(z.object({ userId: z.string().min(1), status: userStatus }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.id === input.userId) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "You cannot disable your own account.",
+        });
+      }
+      const target = await getUserById(input.userId);
+      if (!target)
+        throw new TRPCError({ code: "NOT_FOUND", message: "User not found." });
+      if (
+        ctx.user.organizationId &&
+        target.organizationId &&
+        ctx.user.organizationId !== target.organizationId
+      ) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Cannot manage users of another organization.",
+        });
+      }
+      return setUserStatus(input.userId, input.status);
+    }),
+});

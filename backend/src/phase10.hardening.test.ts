@@ -1,7 +1,13 @@
 import "dotenv/config";
 import { describe, expect, it, beforeAll, afterAll } from "vitest";
 import { ObjectId } from "mongodb";
-import { checkMongoHealth, requireMongoDb, collection, type TimeEntryDocument, type ApprovalHistoryDocument } from "./mongo";
+import {
+  checkMongoHealth,
+  requireMongoDb,
+  collection,
+  type TimeEntryDocument,
+  type ApprovalHistoryDocument,
+} from "./mongo";
 import { getSessionCookieOptions } from "./core/cookies";
 import * as erp from "./erpDb";
 import type { User } from "./types";
@@ -19,7 +25,9 @@ describe("Production Security & Multi-Role Workflow Acceptance", () => {
       expect(health.connected).toBe(true);
       expect(typeof health.latencyMs).toBe("number");
       expect(health.latencyMs).toBeGreaterThanOrEqual(0);
-      expect(health.database).toBe(process.env.MONGODB_DB_NAME || "consultant_utilization_dashboard");
+      expect(health.database).toBe(
+        process.env.MONGODB_DB_NAME || "consultant_utilization_dashboard"
+      );
       expect(["standalone", "replicaSet"]).toContain(health.topology);
       expect(typeof health.transactionsSupported).toBe("boolean");
     });
@@ -40,7 +48,8 @@ describe("Production Security & Multi-Role Workflow Acceptance", () => {
         expect(options.path).toBe("/");
       } finally {
         process.env.NODE_ENV = originalEnv;
-        if (originalSameSite !== undefined) process.env.COOKIE_SAME_SITE = originalSameSite;
+        if (originalSameSite !== undefined)
+          process.env.COOKIE_SAME_SITE = originalSameSite;
       }
     });
 
@@ -52,7 +61,8 @@ describe("Production Security & Multi-Role Workflow Acceptance", () => {
         expect(options.sameSite).toBe("none");
         expect(options.secure).toBe(true); // Must always be secure if SameSite=None
       } finally {
-        if (originalSameSite !== undefined) process.env.COOKIE_SAME_SITE = originalSameSite;
+        if (originalSameSite !== undefined)
+          process.env.COOKIE_SAME_SITE = originalSameSite;
         else delete process.env.COOKIE_SAME_SITE;
       }
     });
@@ -64,7 +74,8 @@ describe("Production Security & Multi-Role Workflow Acceptance", () => {
         const options = getSessionCookieOptions();
         expect(options.sameSite).toBe("strict");
       } finally {
-        if (originalSameSite !== undefined) process.env.COOKIE_SAME_SITE = originalSameSite;
+        if (originalSameSite !== undefined)
+          process.env.COOKIE_SAME_SITE = originalSameSite;
         else delete process.env.COOKIE_SAME_SITE;
       }
     });
@@ -85,24 +96,54 @@ describe("Production Security & Multi-Role Workflow Acceptance", () => {
 
         if (!health.transactionsSupported) {
           // If running locally on standalone, attempting transition must fail safely
-          const dummyUser: User = { id: new ObjectId().toHexString(), openId: "o", name: "T", email: "e", loginMethod: "t", role: "admin", consultantId: null, createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date() };
-          await expect(erp.transitionTimeEntry(new ObjectId().toHexString(), "Submitted", dummyUser)).rejects.toThrow(/replica set for multi-document transaction atomicity/);
+          const dummyUser: User = {
+            id: new ObjectId().toHexString(),
+            openId: "o",
+            name: "T",
+            email: "e",
+            loginMethod: "t",
+            role: "admin",
+            consultantId: null,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+            lastSignedIn: new Date(),
+          };
+          await expect(
+            erp.transitionTimeEntry(
+              new ObjectId().toHexString(),
+              "Submitted",
+              dummyUser
+            )
+          ).rejects.toThrow(
+            /replica set for multi-document transaction atomicity/
+          );
         }
       } finally {
         process.env.NODE_ENV = originalEnv;
-        if (originalReq !== undefined) process.env.REQUIRE_REPLICA_SET_TRANSACTIONS = originalReq;
+        if (originalReq !== undefined)
+          process.env.REQUIRE_REPLICA_SET_TRANSACTIONS = originalReq;
         else delete process.env.REQUIRE_REPLICA_SET_TRANSACTIONS;
-        if (originalAllow !== undefined) process.env.ALLOW_STANDALONE_IN_PROD = originalAllow;
+        if (originalAllow !== undefined)
+          process.env.ALLOW_STANDALONE_IN_PROD = originalAllow;
         else delete process.env.ALLOW_STANDALONE_IN_PROD;
       }
     });
   });
 
-  describe("4. End-to-End Multi-Role Workflow Acceptance", () => {
+  describe("End-to-End Multi-Role Workflow Acceptance", () => {
     it("completes full operational lifecycle across Consultant, Manager, Finance, and Admin", async () => {
-      // 1. Admin creates client, project, and consultant
-      const client = await erp.createClient({ clientCode: `CL-E2E-${Date.now()}`, name: "End-to-End Enterprise", status: "Active", defaultCurrency: "USD" });
-      const project = await erp.createProject({ clientId: client.id, name: "ERP Migration", status: "Active", billingCurrency: "USD" });
+      const client = await erp.createClient({
+        clientCode: `CL-E2E-${Date.now()}`,
+        name: "End-to-End Enterprise",
+        status: "Active",
+        defaultCurrency: "USD",
+      });
+      const project = await erp.createProject({
+        clientId: client.id,
+        name: "ERP Migration",
+        status: "Active",
+        billingCurrency: "USD",
+      });
       const consultant = await erp.createConsultant({
         employeeCode: `EMP-E2E-${Date.now()}`,
         firstName: "Charlie",
@@ -158,50 +199,85 @@ describe("Production Security & Multi-Role Workflow Acceptance", () => {
 
       let entry: any = null;
       try {
-        // 2. Consultant logs 8 hours (Draft)
-        entry = await erp.createTimeEntry({
-          consultantId: consultant.id,
-          clientId: client.id,
-          projectId: project.id,
-          workDate: "2026-10-25",
-          description: "Infrastructure terraform scripts",
-          hours: 8,
-          billingClassification: "Billable",
-        }, consultantUser);
+        entry = await erp.createTimeEntry(
+          {
+            consultantId: consultant.id,
+            clientId: client.id,
+            projectId: project.id,
+            workDate: "2026-10-25",
+            description: "Infrastructure terraform scripts",
+            hours: 8,
+            billingClassification: "Billable",
+          },
+          consultantUser
+        );
         expect(entry.status).toBe("Draft");
         expect(entry.billingRateSnapshot).toBeNull();
-        expect((await erp.getTimeEntry(entry.id, adminUser)).billingRateSnapshot).toBe(275);
+        expect(
+          (await erp.getTimeEntry(entry.id, adminUser)).billingRateSnapshot
+        ).toBe(275);
 
-        // 3. Consultant submits timesheet
-        const submitted = await erp.transitionTimeEntry(entry.id, "Submitted", consultantUser);
+        const submitted = await erp.transitionTimeEntry(
+          entry.id,
+          "Submitted",
+          consultantUser
+        );
         expect(submitted.status).toBe("Submitted");
 
-        // 4. Finance reviews and approves billable time
-        const approved = await erp.transitionTimeEntry(entry.id, "Approved", financeUser);
+        const approved = await erp.transitionTimeEntry(
+          entry.id,
+          "Approved",
+          financeUser
+        );
         expect(approved.status).toBe("Approved");
         expect(approved.reviewedBy).toBe(financeUser.id);
 
-        // 5. Finance inspects revenue metrics
-        const finMetrics = await erp.timeEntryMetrics({ from: "2026-10-01", to: "2026-10-31" }, financeUser);
-        expect(finMetrics.estimatedRevenueByCurrency.USD).toBeGreaterThanOrEqual(2200); // 8h * 275
+        const finMetrics = await erp.timeEntryMetrics(
+          { from: "2026-10-01", to: "2026-10-31" },
+          financeUser
+        );
+        expect(
+          finMetrics.estimatedRevenueByCurrency.USD
+        ).toBeGreaterThanOrEqual(2200);
 
-        // 6. Admin audits history trail
         const auditTrail = await erp.listApprovalHistory(entry.id, adminUser);
         expect(auditTrail.length).toBeGreaterThanOrEqual(2);
-        const approvedAudit = auditTrail.find((a) => a.newStatus === "Approved");
+        const approvedAudit = auditTrail.find(a => a.newStatus === "Approved");
         expect(approvedAudit?.actedBy).toBe(financeUser.id);
         expect(approvedAudit?.previousStatus).toBe("Submitted");
 
-        // 7. Verify Unassigned user is blocked from viewing entry
-        const unassignedUser: User = { id: new ObjectId().toHexString(), openId: "unassigned", name: "Guest", email: null, loginMethod: "test", role: "user", consultantId: null, createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date() };
-        await expect(erp.getTimeEntry(entry.id, unassignedUser)).rejects.toThrow();
+        const unassignedUser: User = {
+          id: new ObjectId().toHexString(),
+          openId: "unassigned",
+          name: "Guest",
+          email: null,
+          loginMethod: "test",
+          role: "user",
+          consultantId: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          lastSignedIn: new Date(),
+        };
+        await expect(
+          erp.getTimeEntry(entry.id, unassignedUser)
+        ).rejects.toThrow();
       } finally {
         // Cleanup test data
-        await collection(db, "timeEntries").deleteMany({ consultantId: new ObjectId(consultant.id) });
-        await collection(db, "timeEntryApprovalHistory").deleteMany({ timeEntryId: new ObjectId(entry?.id) });
-        await collection(db, "consultants").deleteOne({ _id: new ObjectId(consultant.id) });
-        await collection(db, "projects").deleteOne({ _id: new ObjectId(project.id) });
-        await collection(db, "clients").deleteOne({ _id: new ObjectId(client.id) });
+        await collection(db, "timeEntries").deleteMany({
+          consultantId: new ObjectId(consultant.id),
+        });
+        await collection(db, "timeEntryApprovalHistory").deleteMany({
+          timeEntryId: new ObjectId(entry?.id),
+        });
+        await collection(db, "consultants").deleteOne({
+          _id: new ObjectId(consultant.id),
+        });
+        await collection(db, "projects").deleteOne({
+          _id: new ObjectId(project.id),
+        });
+        await collection(db, "clients").deleteOne({
+          _id: new ObjectId(client.id),
+        });
       }
     });
   });

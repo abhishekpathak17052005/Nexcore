@@ -32,14 +32,20 @@ function toUser(record: MongoUser): User {
   return {
     id: record._id.toHexString(),
     openId: record.openId,
-    employeeId: record.employeeId ?? `NX-${record._id.toHexString().slice(-12).toUpperCase()}`,
+    employeeId:
+      record.employeeId ??
+      `NX-${record._id.toHexString().slice(-12).toUpperCase()}`,
     name: record.name,
     email: record.email,
     loginMethod: record.loginMethod,
     role: record.role,
     status: record.status ?? "active",
-    organizationId: record.organizationId ? record.organizationId.toHexString() : null,
-    membershipStatus: record.membershipStatus ?? (record.organizationId ? "active" : "unassigned"),
+    organizationId: record.organizationId
+      ? record.organizationId.toHexString()
+      : null,
+    membershipStatus:
+      record.membershipStatus ??
+      (record.organizationId ? "active" : "unassigned"),
     consultantId: record.consultantId?.toHexString() ?? null,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
@@ -59,7 +65,10 @@ function toOrganization(record: MongoOrganization): Organization {
   };
 }
 
-function toJoinRequest(record: MongoJoinRequest, orgName?: string): JoinRequest {
+function toJoinRequest(
+  record: MongoJoinRequest,
+  orgName?: string
+): JoinRequest {
   return {
     id: record._id.toHexString(),
     organizationId: record.organizationId.toHexString(),
@@ -85,7 +94,9 @@ function toNotification(record: MongoNotification): NotificationItem {
     type: record.type,
     title: record.title,
     message: record.message,
-    relatedRequestId: record.relatedRequestId ? record.relatedRequestId.toHexString() : null,
+    relatedRequestId: record.relatedRequestId
+      ? record.relatedRequestId.toHexString()
+      : null,
     read: record.read,
     createdAt: record.createdAt,
     readAt: record.readAt ?? null,
@@ -101,20 +112,40 @@ export async function upsertUser(user: InsertUser): Promise<void> {
   const employeeId = `NX-${userId.toHexString().slice(-12).toUpperCase()}`;
   const isOwner = Boolean(ENV.ownerOpenId && user.openId === ENV.ownerOpenId);
   const role = user.role ?? (isOwner ? "admin" : "user");
-  const consultantId = user.consultantId === undefined ? undefined : user.consultantId === null ? null : objectId(user.consultantId);
-  const organizationId = user.organizationId === undefined ? undefined : user.organizationId === null ? null : objectId(user.organizationId);
+  const consultantId =
+    user.consultantId === undefined
+      ? undefined
+      : user.consultantId === null
+        ? null
+        : objectId(user.consultantId);
+  const organizationId =
+    user.organizationId === undefined
+      ? undefined
+      : user.organizationId === null
+        ? null
+        : objectId(user.organizationId);
   await collection<MongoUser>(db, "users").updateOne(
     { openId: user.openId },
     {
       $set: {
         ...(user.name !== undefined ? { name: user.name } : {}),
-        ...(user.email !== undefined ? { email: user.email ? normalizeEmail(user.email) : null } : {}),
-        ...(user.loginMethod !== undefined ? { loginMethod: user.loginMethod } : {}),
-        ...(user.passwordHash !== undefined ? { passwordHash: user.passwordHash } : {}),
-        ...(user.passwordSalt !== undefined ? { passwordSalt: user.passwordSalt } : {}),
+        ...(user.email !== undefined
+          ? { email: user.email ? normalizeEmail(user.email) : null }
+          : {}),
+        ...(user.loginMethod !== undefined
+          ? { loginMethod: user.loginMethod }
+          : {}),
+        ...(user.passwordHash !== undefined
+          ? { passwordHash: user.passwordHash }
+          : {}),
+        ...(user.passwordSalt !== undefined
+          ? { passwordSalt: user.passwordSalt }
+          : {}),
         ...(user.status !== undefined ? { status: user.status } : {}),
         ...(organizationId !== undefined ? { organizationId } : {}),
-        ...(user.membershipStatus !== undefined ? { membershipStatus: user.membershipStatus } : {}),
+        ...(user.membershipStatus !== undefined
+          ? { membershipStatus: user.membershipStatus }
+          : {}),
         ...(consultantId !== undefined ? { consultantId } : {}),
         ...(isOwner ? { role: "admin" as const } : {}),
         lastSignedIn: user.lastSignedIn ?? now,
@@ -127,16 +158,19 @@ export async function upsertUser(user: InsertUser): Promise<void> {
         role,
         status: user.status ?? "active",
         organizationId: organizationId ?? null,
-        membershipStatus: user.membershipStatus ?? (organizationId ? "active" : "unassigned"),
+        membershipStatus:
+          user.membershipStatus ?? (organizationId ? "active" : "unassigned"),
         consultantId: consultantId ?? null,
         createdAt: now,
       },
     },
-    { upsert: true },
+    { upsert: true }
   );
 }
 
-export async function getUserByOpenId(openId: string): Promise<User | undefined> {
+export async function getUserByOpenId(
+  openId: string
+): Promise<User | undefined> {
   const db = await getMongoDb();
   if (!db) return undefined;
   const record = await collection<MongoUser>(db, "users").findOne({ openId });
@@ -147,18 +181,24 @@ export async function getUserById(id: string): Promise<User | undefined> {
   const db = await getMongoDb();
   if (!db) return undefined;
   try {
-    const record = await collection<MongoUser>(db, "users").findOne({ _id: objectId(id) });
+    const record = await collection<MongoUser>(db, "users").findOne({
+      _id: objectId(id),
+    });
     return record ? toUser(record) : undefined;
   } catch {
     return undefined;
   }
 }
 
-export async function getAuthUserByEmail(email: string): Promise<MongoUser | undefined> {
+export async function getAuthUserByEmail(
+  email: string
+): Promise<MongoUser | undefined> {
   const db = await getMongoDb();
   if (!db) return undefined;
   const normalized = normalizeEmail(email);
-  const record = await collection<MongoUser>(db, "users").findOne({ email: normalized });
+  const record = await collection<MongoUser>(db, "users").findOne({
+    email: normalized,
+  });
   return record ?? undefined;
 }
 
@@ -185,7 +225,9 @@ export async function createPasswordUser(params: {
   if (!db) throw new Error("MongoDB is not available");
 
   const normalized = normalizeEmail(params.email);
-  const existing = await collection<MongoUser>(db, "users").findOne({ email: normalized });
+  const existing = await collection<MongoUser>(db, "users").findOne({
+    email: normalized,
+  });
   if (existing) {
     throw new Error("A user with this email address already exists.");
   }
@@ -196,8 +238,12 @@ export async function createPasswordUser(params: {
   const openId = `local_${userId.toHexString()}`;
   const employeeId = `NX-${userId.toHexString().slice(-12).toUpperCase()}`;
 
-  const assignedConsultantId = params.consultantId ? objectId(params.consultantId) : null;
-  const assignedOrgId = params.organizationId ? objectId(params.organizationId) : null;
+  const assignedConsultantId = params.consultantId
+    ? objectId(params.consultantId)
+    : null;
+  const assignedOrgId = params.organizationId
+    ? objectId(params.organizationId)
+    : null;
 
   const newUser: MongoUser = {
     _id: userId,
@@ -209,7 +255,8 @@ export async function createPasswordUser(params: {
     passwordSalt: salt,
     status: "active",
     organizationId: assignedOrgId,
-    membershipStatus: params.membershipStatus ?? (assignedOrgId ? "active" : "unassigned"),
+    membershipStatus:
+      params.membershipStatus ?? (assignedOrgId ? "active" : "unassigned"),
     loginMethod: "password",
     role: params.role,
     ...(assignedConsultantId ? { consultantId: assignedConsultantId } : {}),
@@ -222,41 +269,71 @@ export async function createPasswordUser(params: {
   return toUser(newUser);
 }
 
-export async function savePasswordReset(userId: string, tokenHash: string, expiresAt: Date): Promise<void> {
+export async function savePasswordReset(
+  userId: string,
+  tokenHash: string,
+  expiresAt: Date
+): Promise<void> {
   const db = await getMongoDb();
   if (!db) throw new Error("MongoDB is not available");
   const resets = collection<MongoPasswordReset>(db, "password_resets");
   const id = objectId(userId);
   await resets.deleteMany({ userId: id });
-  await resets.insertOne({ _id: new ObjectId(), userId: id, tokenHash, expiresAt, createdAt: new Date() });
+  await resets.insertOne({
+    _id: new ObjectId(),
+    userId: id,
+    tokenHash,
+    expiresAt,
+    createdAt: new Date(),
+  });
 }
 
-export async function consumePasswordReset(tokenHash: string, password: string): Promise<boolean> {
+export async function consumePasswordReset(
+  tokenHash: string,
+  password: string
+): Promise<boolean> {
   const db = await getMongoDb();
   if (!db) throw new Error("MongoDB is not available");
   const resets = collection<MongoPasswordReset>(db, "password_resets");
-  const reset = await resets.findOneAndDelete({ tokenHash, expiresAt: { $gt: new Date() } });
+  const reset = await resets.findOneAndDelete({
+    tokenHash,
+    expiresAt: { $gt: new Date() },
+  });
   if (!reset) return false;
   const { hash, salt } = hashPassword(password);
   await collection<MongoUser>(db, "users").updateOne(
     { _id: reset.userId },
-    { $set: { passwordHash: hash, passwordSalt: salt, updatedAt: new Date() }, $inc: { sessionVersion: 1 } },
+    {
+      $set: { passwordHash: hash, passwordSalt: salt, updatedAt: new Date() },
+      $inc: { sessionVersion: 1 },
+    }
   );
   await resets.deleteMany({ userId: reset.userId });
   return true;
 }
 
-export async function consumePasswordResetForUser(userId: string, tokenHash: string, password: string): Promise<boolean> {
+export async function consumePasswordResetForUser(
+  userId: string,
+  tokenHash: string,
+  password: string
+): Promise<boolean> {
   const db = await getMongoDb();
   if (!db) throw new Error("MongoDB is not available");
   const resets = collection<MongoPasswordReset>(db, "password_resets");
   const userKey = objectId(userId);
-  const reset = await resets.findOneAndDelete({ userId: userKey, tokenHash, expiresAt: { $gt: new Date() } });
+  const reset = await resets.findOneAndDelete({
+    userId: userKey,
+    tokenHash,
+    expiresAt: { $gt: new Date() },
+  });
   if (!reset) return false;
   const { hash, salt } = hashPassword(password);
   await collection<MongoUser>(db, "users").updateOne(
     { _id: userKey },
-    { $set: { passwordHash: hash, passwordSalt: salt, updatedAt: new Date() }, $inc: { sessionVersion: 1 } },
+    {
+      $set: { passwordHash: hash, passwordSalt: salt, updatedAt: new Date() },
+      $inc: { sessionVersion: 1 },
+    }
   );
   await resets.deleteMany({ userId: userKey });
   return true;
@@ -269,32 +346,55 @@ export async function listUsers(organizationId?: string): Promise<User[]> {
   if (organizationId) {
     filter.organizationId = objectId(organizationId);
   }
-  const records = await collection<MongoUser>(db, "users").find(filter).sort({ createdAt: -1 }).toArray();
+  const records = await collection<MongoUser>(db, "users")
+    .find(filter)
+    .sort({ createdAt: -1 })
+    .toArray();
   return records.map(toUser);
 }
 
-export async function setUserRole(targetUserId: string, role: UserRole, consultantId?: string | null): Promise<User> {
+export async function setUserRole(
+  targetUserId: string,
+  role: UserRole,
+  consultantId?: string | null
+): Promise<User> {
   const db = await getMongoDb();
   if (!db) throw new Error("MongoDB is not available");
   const targetId = objectId(targetUserId);
-  const assignedConsultantId = consultantId === undefined ? undefined : consultantId === null ? null : objectId(consultantId);
+  const assignedConsultantId =
+    consultantId === undefined
+      ? undefined
+      : consultantId === null
+        ? null
+        : objectId(consultantId);
   const result = await collection<MongoUser>(db, "users").findOneAndUpdate(
     { _id: targetId },
-    { $set: { role, ...(assignedConsultantId !== undefined ? { consultantId: assignedConsultantId } : {}), updatedAt: new Date() } },
-    { returnDocument: "after" },
+    {
+      $set: {
+        role,
+        ...(assignedConsultantId !== undefined
+          ? { consultantId: assignedConsultantId }
+          : {}),
+        updatedAt: new Date(),
+      },
+    },
+    { returnDocument: "after" }
   );
   if (!result) throw new Error("User not found");
   return toUser(result);
 }
 
-export async function setUserStatus(targetUserId: string, status: UserStatus): Promise<User> {
+export async function setUserStatus(
+  targetUserId: string,
+  status: UserStatus
+): Promise<User> {
   const db = await getMongoDb();
   if (!db) throw new Error("MongoDB is not available");
   const targetId = objectId(targetUserId);
   const result = await collection<MongoUser>(db, "users").findOneAndUpdate(
     { _id: targetId },
     { $set: { status, updatedAt: new Date() } },
-    { returnDocument: "after" },
+    { returnDocument: "after" }
   );
   if (!result) throw new Error("User not found");
   return toUser(result);
@@ -322,9 +422,14 @@ export async function createOrganization(params: {
     throw new Error("Organization slug must be at least 2 characters long.");
   }
 
-  const existing = await collection<MongoOrganization>(db, "organizations").findOne({ slug });
+  const existing = await collection<MongoOrganization>(
+    db,
+    "organizations"
+  ).findOne({ slug });
   if (existing) {
-    throw new Error(`An organization with the identifier "${slug}" already exists.`);
+    throw new Error(
+      `An organization with the identifier "${slug}" already exists.`
+    );
   }
 
   const now = new Date();
@@ -353,17 +458,22 @@ export async function createOrganization(params: {
         role: "admin",
         updatedAt: now,
       },
-    },
+    }
   );
 
   return toOrganization(doc);
 }
 
-export async function getOrganizationById(id: string): Promise<Organization | undefined> {
+export async function getOrganizationById(
+  id: string
+): Promise<Organization | undefined> {
   const db = await getMongoDb();
   if (!db) return undefined;
   try {
-    const doc = await collection<MongoOrganization>(db, "organizations").findOne({ _id: objectId(id) });
+    const doc = await collection<MongoOrganization>(
+      db,
+      "organizations"
+    ).findOne({ _id: objectId(id) });
     return doc ? toOrganization(doc) : undefined;
   } catch {
     return undefined;
@@ -392,16 +502,23 @@ export async function updateOrganization(params: {
     }
   );
 
-  const updated = await collection<MongoOrganization>(db, "organizations").findOne({ _id: orgKey });
+  const updated = await collection<MongoOrganization>(
+    db,
+    "organizations"
+  ).findOne({ _id: orgKey });
   if (!updated) throw new Error("Organization not found.");
   return toOrganization(updated);
 }
 
-export async function getOrganizationBySlug(slug: string): Promise<Organization | undefined> {
+export async function getOrganizationBySlug(
+  slug: string
+): Promise<Organization | undefined> {
   const db = await getMongoDb();
   if (!db) return undefined;
   const normalized = normalizeSlug(slug);
-  const doc = await collection<MongoOrganization>(db, "organizations").findOne({ slug: normalized });
+  const doc = await collection<MongoOrganization>(db, "organizations").findOne({
+    slug: normalized,
+  });
   return doc ? toOrganization(doc) : undefined;
 }
 
@@ -409,17 +526,20 @@ export async function getOrganizationBySlug(slug: string): Promise<Organization 
  * Public safe organization discovery: returns ONLY safe public metadata (id, name, slug)
  * Never leaks private emails, employee lists, or financial data.
  */
-export async function searchOrganizations(query: string, limit = 20): Promise<Array<{ id: string; name: string; slug: string }>> {
+export async function searchOrganizations(
+  query: string,
+  limit = 20
+): Promise<Array<{ id: string; name: string; slug: string }>> {
   const db = await getMongoDb();
   if (!db) return [];
   const q = query.trim();
   const filter: Filter<MongoOrganization> = q
     ? {
-      $or: [
-        { name: { $regex: q, $options: "i" } },
-        { slug: { $regex: normalizeSlug(q), $options: "i" } },
-      ],
-    }
+        $or: [
+          { name: { $regex: q, $options: "i" } },
+          { slug: { $regex: normalizeSlug(q), $options: "i" } },
+        ],
+      }
     : {};
 
   const docs = await collection<MongoOrganization>(db, "organizations")
@@ -448,19 +568,26 @@ export async function createJoinRequest(params: {
   const orgKey = objectId(params.organizationId);
   const userKey = objectId(params.userId);
 
-  const org = await collection<MongoOrganization>(db, "organizations").findOne({ _id: orgKey });
+  const org = await collection<MongoOrganization>(db, "organizations").findOne({
+    _id: orgKey,
+  });
   if (!org) {
     throw new Error("The selected organization does not exist.");
   }
 
   // Prevent duplicate active pending requests for same user and organization
-  const existingPending = await collection<MongoJoinRequest>(db, "organizationJoinRequests").findOne({
+  const existingPending = await collection<MongoJoinRequest>(
+    db,
+    "organizationJoinRequests"
+  ).findOne({
     organizationId: orgKey,
     userId: userKey,
     status: "PENDING",
   });
   if (existingPending) {
-    throw new Error("You already have an active pending join request for this organization.");
+    throw new Error(
+      "You already have an active pending join request for this organization."
+    );
   }
 
   const now = new Date();
@@ -482,7 +609,9 @@ export async function createJoinRequest(params: {
     updatedAt: now,
   };
 
-  await collection<MongoJoinRequest>(db, "organizationJoinRequests").insertOne(requestDoc);
+  await collection<MongoJoinRequest>(db, "organizationJoinRequests").insertOne(
+    requestDoc
+  );
 
   // Set user state to pending membership in this organization
   await collection<MongoUser>(db, "users").updateOne(
@@ -494,7 +623,7 @@ export async function createJoinRequest(params: {
         role: "user", // Stays unprivileged until approved
         updatedAt: now,
       },
-    },
+    }
   );
 
   // Notify organization administrators
@@ -516,7 +645,9 @@ export async function createJoinRequest(params: {
   return toJoinRequest(requestDoc, org.name);
 }
 
-export async function getActiveJoinRequestForUser(userId: string): Promise<JoinRequest | undefined> {
+export async function getActiveJoinRequestForUser(
+  userId: string
+): Promise<JoinRequest | undefined> {
   const db = await getMongoDb();
   if (!db) return undefined;
   const userKey = objectId(userId);
@@ -528,19 +659,29 @@ export async function getActiveJoinRequestForUser(userId: string): Promise<JoinR
 
   if (!doc) return undefined;
 
-  const org = await collection<MongoOrganization>(db, "organizations").findOne({ _id: doc.organizationId });
+  const org = await collection<MongoOrganization>(db, "organizations").findOne({
+    _id: doc.organizationId,
+  });
   return toJoinRequest(doc, org?.name);
 }
 
-export async function listJoinRequests(organizationId: string, status?: JoinRequestStatus): Promise<JoinRequest[]> {
+export async function listJoinRequests(
+  organizationId: string,
+  status?: JoinRequestStatus
+): Promise<JoinRequest[]> {
   const db = await getMongoDb();
   if (!db) return [];
   const orgKey = objectId(organizationId);
   const filter: Filter<MongoJoinRequest> = { organizationId: orgKey };
   if (status) filter.status = status;
 
-  const org = await collection<MongoOrganization>(db, "organizations").findOne({ _id: orgKey });
-  const docs = await collection<MongoJoinRequest>(db, "organizationJoinRequests")
+  const org = await collection<MongoOrganization>(db, "organizations").findOne({
+    _id: orgKey,
+  });
+  const docs = await collection<MongoJoinRequest>(
+    db,
+    "organizationJoinRequests"
+  )
     .find(filter)
     .sort({ createdAt: -1 })
     .toArray();
@@ -561,26 +702,39 @@ export async function approveJoinRequest(params: {
   const reviewerKey = objectId(params.reviewerAdminId);
 
   // Verify reviewer is an admin
-  const reviewer = await collection<MongoUser>(db, "users").findOne({ _id: reviewerKey });
+  const reviewer = await collection<MongoUser>(db, "users").findOne({
+    _id: reviewerKey,
+  });
   if (!reviewer || reviewer.role !== "admin" || !reviewer.organizationId) {
-    throw new Error("Only an authorized organization administrator can approve join requests.");
+    throw new Error(
+      "Only an authorized organization administrator can approve join requests."
+    );
   }
 
   // Load and atomically verify request is still PENDING for the admin's organization
   const now = new Date();
-  const request = await collection<MongoJoinRequest>(db, "organizationJoinRequests").findOne({
+  const request = await collection<MongoJoinRequest>(
+    db,
+    "organizationJoinRequests"
+  ).findOne({
     _id: reqKey,
     organizationId: reviewer.organizationId,
   });
 
   if (!request) {
-    throw new Error("Join request not found or does not belong to your organization.");
+    throw new Error(
+      "Join request not found or does not belong to your organization."
+    );
   }
   if (request.status !== "PENDING") {
-    throw new Error(`Cannot approve request: current status is ${request.status}.`);
+    throw new Error(
+      `Cannot approve request: current status is ${request.status}.`
+    );
   }
 
-  const assignedConsultantId = params.consultantId ? objectId(params.consultantId) : null;
+  const assignedConsultantId = params.consultantId
+    ? objectId(params.consultantId)
+    : null;
 
   // Update join request
   await collection<MongoJoinRequest>(db, "organizationJoinRequests").updateOne(
@@ -592,7 +746,7 @@ export async function approveJoinRequest(params: {
         reviewedAt: now,
         updatedAt: now,
       },
-    },
+    }
   );
 
   // Activate member account
@@ -606,10 +760,12 @@ export async function approveJoinRequest(params: {
         consultantId: assignedConsultantId,
         updatedAt: now,
       },
-    },
+    }
   );
 
-  const org = await collection<MongoOrganization>(db, "organizations").findOne({ _id: request.organizationId });
+  const org = await collection<MongoOrganization>(db, "organizations").findOne({
+    _id: request.organizationId,
+  });
 
   // Persistent notification for employee
   await createNotification({
@@ -621,7 +777,10 @@ export async function approveJoinRequest(params: {
     relatedRequestId: reqKey,
   });
 
-  const updated = await collection<MongoJoinRequest>(db, "organizationJoinRequests").findOne({ _id: reqKey });
+  const updated = await collection<MongoJoinRequest>(
+    db,
+    "organizationJoinRequests"
+  ).findOne({ _id: reqKey });
   return toJoinRequest(updated!, org?.name);
 }
 
@@ -636,21 +795,32 @@ export async function rejectJoinRequest(params: {
   const reqKey = objectId(params.requestId);
   const reviewerKey = objectId(params.reviewerAdminId);
 
-  const reviewer = await collection<MongoUser>(db, "users").findOne({ _id: reviewerKey });
+  const reviewer = await collection<MongoUser>(db, "users").findOne({
+    _id: reviewerKey,
+  });
   if (!reviewer || reviewer.role !== "admin" || !reviewer.organizationId) {
-    throw new Error("Only an authorized organization administrator can reject join requests.");
+    throw new Error(
+      "Only an authorized organization administrator can reject join requests."
+    );
   }
 
-  const request = await collection<MongoJoinRequest>(db, "organizationJoinRequests").findOne({
+  const request = await collection<MongoJoinRequest>(
+    db,
+    "organizationJoinRequests"
+  ).findOne({
     _id: reqKey,
     organizationId: reviewer.organizationId,
   });
 
   if (!request) {
-    throw new Error("Join request not found or does not belong to your organization.");
+    throw new Error(
+      "Join request not found or does not belong to your organization."
+    );
   }
   if (request.status !== "PENDING") {
-    throw new Error(`Cannot reject request: current status is ${request.status}.`);
+    throw new Error(
+      `Cannot reject request: current status is ${request.status}.`
+    );
   }
 
   const now = new Date();
@@ -666,7 +836,7 @@ export async function rejectJoinRequest(params: {
         reviewedAt: now,
         updatedAt: now,
       },
-    },
+    }
   );
 
   // Set user membership to rejected
@@ -677,10 +847,12 @@ export async function rejectJoinRequest(params: {
         membershipStatus: "rejected",
         updatedAt: now,
       },
-    },
+    }
   );
 
-  const org = await collection<MongoOrganization>(db, "organizations").findOne({ _id: request.organizationId });
+  const org = await collection<MongoOrganization>(db, "organizations").findOne({
+    _id: request.organizationId,
+  });
 
   // Persistent notification for employee
   await createNotification({
@@ -694,7 +866,10 @@ export async function rejectJoinRequest(params: {
     relatedRequestId: reqKey,
   });
 
-  const updated = await collection<MongoJoinRequest>(db, "organizationJoinRequests").findOne({ _id: reqKey });
+  const updated = await collection<MongoJoinRequest>(
+    db,
+    "organizationJoinRequests"
+  ).findOne({ _id: reqKey });
   return toJoinRequest(updated!, org?.name);
 }
 
@@ -705,11 +880,13 @@ export async function withdrawJoinRequest(params: {
   const db = await getMongoDb();
   if (!db) throw new Error("MongoDB is not available");
 
-
   const reqKey = objectId(params.requestId);
   const userKey = objectId(params.userId);
 
-  const request = await collection<MongoJoinRequest>(db, "organizationJoinRequests").findOne({
+  const request = await collection<MongoJoinRequest>(
+    db,
+    "organizationJoinRequests"
+  ).findOne({
     _id: reqKey,
     userId: userKey,
   });
@@ -729,7 +906,7 @@ export async function withdrawJoinRequest(params: {
         status: "WITHDRAWN",
         updatedAt: now,
       },
-    },
+    }
   );
 
   // Reset user to unassigned
@@ -741,11 +918,16 @@ export async function withdrawJoinRequest(params: {
         membershipStatus: "unassigned",
         updatedAt: now,
       },
-    },
+    }
   );
 
-  const org = await collection<MongoOrganization>(db, "organizations").findOne({ _id: request.organizationId });
-  const updated = await collection<MongoJoinRequest>(db, "organizationJoinRequests").findOne({ _id: reqKey });
+  const org = await collection<MongoOrganization>(db, "organizations").findOne({
+    _id: request.organizationId,
+  });
+  const updated = await collection<MongoJoinRequest>(
+    db,
+    "organizationJoinRequests"
+  ).findOne({ _id: reqKey });
   return toJoinRequest(updated!, org?.name);
 }
 
@@ -778,7 +960,10 @@ export async function createNotification(params: {
   return toNotification(doc);
 }
 
-export async function listNotifications(userId: string, limit = 50): Promise<NotificationItem[]> {
+export async function listNotifications(
+  userId: string,
+  limit = 50
+): Promise<NotificationItem[]> {
   const db = await getMongoDb();
   if (!db) return [];
   const userKey = objectId(userId);
@@ -792,7 +977,9 @@ export async function listNotifications(userId: string, limit = 50): Promise<Not
   return docs.map(toNotification);
 }
 
-export async function countUnreadNotifications(userId: string): Promise<number> {
+export async function countUnreadNotifications(
+  userId: string
+): Promise<number> {
   const db = await getMongoDb();
   if (!db) return 0;
   return collection<MongoNotification>(db, "notifications").countDocuments({
@@ -801,22 +988,33 @@ export async function countUnreadNotifications(userId: string): Promise<number> 
   });
 }
 
-export async function markNotificationAsRead(notificationId: string, userId: string): Promise<boolean> {
+export async function markNotificationAsRead(
+  notificationId: string,
+  userId: string
+): Promise<boolean> {
   const db = await getMongoDb();
   if (!db) return false;
-  const result = await collection<MongoNotification>(db, "notifications").updateOne(
+  const result = await collection<MongoNotification>(
+    db,
+    "notifications"
+  ).updateOne(
     { _id: objectId(notificationId), recipientUserId: objectId(userId) },
-    { $set: { read: true, readAt: new Date() } },
+    { $set: { read: true, readAt: new Date() } }
   );
   return result.modifiedCount > 0;
 }
 
-export async function markAllNotificationsAsRead(userId: string): Promise<number> {
+export async function markAllNotificationsAsRead(
+  userId: string
+): Promise<number> {
   const db = await getMongoDb();
   if (!db) return 0;
-  const result = await collection<MongoNotification>(db, "notifications").updateMany(
+  const result = await collection<MongoNotification>(
+    db,
+    "notifications"
+  ).updateMany(
     { recipientUserId: objectId(userId), read: false },
-    { $set: { read: true, readAt: new Date() } },
+    { $set: { read: true, readAt: new Date() } }
   );
   return result.modifiedCount;
 }

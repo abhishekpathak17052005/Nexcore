@@ -1,6 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { X, Save, AlertCircle } from "lucide-react";
-import type { Retainer, RetainerFormValues, Client, Project, RetainerType, BillingFrequency, CurrencyCode } from "@/types";
+import type {
+  Retainer,
+  RetainerFormValues,
+  Client,
+  Project,
+  RetainerType,
+  BillingFrequency,
+  CurrencyCode,
+} from "@/types";
 
 interface RetainerFormProps {
   record?: Retainer;
@@ -22,7 +30,10 @@ interface ValidationErrors {
   alertThresholdPercent?: string;
 }
 
-function retainerFormValues(record: Retainer | undefined, clients: Client[]): RetainerFormValues {
+function retainerFormValues(
+  record: Retainer | undefined,
+  clients: Client[]
+): RetainerFormValues {
   if (record) {
     return {
       clientId: record.clientId,
@@ -77,16 +88,19 @@ function validateRetainerForm(
   if (values.type === "HOURS") {
     const hours = parseFloat(values.contractedHours);
     if (!values.contractedHours || isNaN(hours) || hours <= 0) {
-      errors.contractedHours = "Positive contracted hours required for hour-based retainers.";
+      errors.contractedHours =
+        "Positive contracted hours required for hour-based retainers.";
     } else if (hours > 10000) {
       errors.contractedHours = "Contracted hours must not exceed 10,000.";
     }
   } else if (values.type === "AMOUNT") {
     const amount = parseFloat(values.contractedAmount);
     if (!values.contractedAmount || isNaN(amount) || amount <= 0) {
-      errors.contractedAmount = "Positive contracted amount required for amount-based retainers.";
+      errors.contractedAmount =
+        "Positive contracted amount required for amount-based retainers.";
     } else if (amount > 100000000) {
-      errors.contractedAmount = "Contracted amount must not exceed 100,000,000.";
+      errors.contractedAmount =
+        "Contracted amount must not exceed 100,000,000.";
     }
   }
 
@@ -110,8 +124,17 @@ function validateRetainerForm(
   return errors;
 }
 
-export function RetainerForm({ record, records, clients, projects, onSubmit, onCancel }: RetainerFormProps) {
-  const [values, setValues] = useState<RetainerFormValues>(() => retainerFormValues(record, clients));
+export function RetainerForm({
+  record,
+  records,
+  clients,
+  projects,
+  onSubmit,
+  onCancel,
+}: RetainerFormProps) {
+  const [values, setValues] = useState<RetainerFormValues>(() =>
+    retainerFormValues(record, clients)
+  );
   const [errors, setErrors] = useState<ValidationErrors>({});
   const [submitting, setSubmitting] = useState(false);
 
@@ -120,10 +143,13 @@ export function RetainerForm({ record, records, clients, projects, onSubmit, onC
     setErrors({});
   }, [record, clients]);
 
-  const update = <K extends keyof RetainerFormValues>(key: K, value: RetainerFormValues[K]) => {
-    setValues((current) => ({ ...current, [key]: value }));
+  const update = <K extends keyof RetainerFormValues>(
+    key: K,
+    value: RetainerFormValues[K]
+  ) => {
+    setValues(current => ({ ...current, [key]: value }));
     if (errors[key as keyof ValidationErrors]) {
-      setErrors((current) => ({ ...current, [key]: undefined }));
+      setErrors(current => ({ ...current, [key]: undefined }));
     }
   };
 
@@ -131,9 +157,9 @@ export function RetainerForm({ record, records, clients, projects, onSubmit, onC
     update("type", newType);
     // Clear opposite field errors
     if (newType === "HOURS") {
-      setErrors((current) => ({ ...current, contractedAmount: undefined }));
+      setErrors(current => ({ ...current, contractedAmount: undefined }));
     } else {
-      setErrors((current) => ({ ...current, contractedHours: undefined }));
+      setErrors(current => ({ ...current, contractedHours: undefined }));
     }
   };
 
@@ -142,7 +168,7 @@ export function RetainerForm({ record, records, clients, projects, onSubmit, onC
     update("projectId", ""); // Reset project when client changes
 
     // Update currency to match client's default
-    const client = clients.find((c) => c.id === clientId);
+    const client = clients.find(c => c.id === clientId);
     if (client) {
       update("currency", client.defaultCurrency);
     }
@@ -165,18 +191,27 @@ export function RetainerForm({ record, records, clients, projects, onSubmit, onC
     }
   };
 
-  const clientProjects = projects.filter((p) => p.clientId === values.clientId);
+  const clientProjects = projects.filter(p => p.clientId === values.clientId);
   const hasErrors = Object.keys(errors).length > 0;
 
   return (
     <form className="drawer-form" onSubmit={submit} noValidate>
       <div className="drawer-form-header">
         <div>
-          <span className="panel-eyebrow">{record ? "Edit" : "New"} Retainer Agreement</span>
+          <span className="panel-eyebrow">
+            {record ? "Edit" : "New"} Retainer Agreement
+          </span>
           <h2>{record ? "Update Contract" : "Create Retainer"}</h2>
-          <p>Configure retainer terms, contracted limits, and billing frequency.</p>
+          <p>
+            Configure retainer terms, contracted limits, and billing frequency.
+          </p>
         </div>
-        <button type="button" className="icon-button" onClick={onCancel} aria-label="Close form">
+        <button
+          type="button"
+          className="icon-button"
+          onClick={onCancel}
+          aria-label="Close form"
+        >
           <X size={18} />
         </button>
       </div>
@@ -194,11 +229,11 @@ export function RetainerForm({ record, records, clients, projects, onSubmit, onC
           <select
             className="form-select"
             value={values.clientId}
-            onChange={(e) => handleClientChange(e.target.value)}
+            onChange={e => handleClientChange(e.target.value)}
             disabled={submitting}
           >
             <option value="">Select client...</option>
-            {clients.map((client) => (
+            {clients.map(client => (
               <option key={client.id} value={client.id}>
                 {client.name} ({client.clientCode})
               </option>
@@ -207,15 +242,19 @@ export function RetainerForm({ record, records, clients, projects, onSubmit, onC
         </Field>
 
         {/* Project Selection (Optional) */}
-        <Field label="Project (Optional)" error={errors.projectId} hint="Leave blank for client-wide retainer">
+        <Field
+          label="Project (Optional)"
+          error={errors.projectId}
+          hint="Leave blank for client-wide retainer"
+        >
           <select
             className="form-select"
             value={values.projectId}
-            onChange={(e) => update("projectId", e.target.value)}
+            onChange={e => update("projectId", e.target.value)}
             disabled={submitting || !values.clientId}
           >
             <option value="">All projects for this client</option>
-            {clientProjects.map((project) => (
+            {clientProjects.map(project => (
               <option key={project.id} value={project.id}>
                 {project.name}
               </option>
@@ -229,7 +268,7 @@ export function RetainerForm({ record, records, clients, projects, onSubmit, onC
             type="text"
             className="form-input"
             value={values.name}
-            onChange={(e) => update("name", e.target.value)}
+            onChange={e => update("name", e.target.value)}
             disabled={submitting}
             placeholder="e.g., Q1 2026 Development Retainer"
             maxLength={200}
@@ -272,12 +311,16 @@ export function RetainerForm({ record, records, clients, projects, onSubmit, onC
 
         {/* Conditional Fields Based on Type */}
         {values.type === "HOURS" ? (
-          <Field label="Contracted Hours" required error={errors.contractedHours}>
+          <Field
+            label="Contracted Hours"
+            required
+            error={errors.contractedHours}
+          >
             <input
               type="number"
               className="form-input"
               value={values.contractedHours}
-              onChange={(e) => update("contractedHours", e.target.value)}
+              onChange={e => update("contractedHours", e.target.value)}
               disabled={submitting}
               placeholder="e.g., 160"
               min="0"
@@ -287,12 +330,16 @@ export function RetainerForm({ record, records, clients, projects, onSubmit, onC
           </Field>
         ) : (
           <>
-            <Field label="Contracted Amount" required error={errors.contractedAmount}>
+            <Field
+              label="Contracted Amount"
+              required
+              error={errors.contractedAmount}
+            >
               <input
                 type="number"
                 className="form-input"
                 value={values.contractedAmount}
-                onChange={(e) => update("contractedAmount", e.target.value)}
+                onChange={e => update("contractedAmount", e.target.value)}
                 disabled={submitting}
                 placeholder="e.g., 50000"
                 min="0"
@@ -304,7 +351,9 @@ export function RetainerForm({ record, records, clients, projects, onSubmit, onC
               <select
                 className="form-select"
                 value={values.currency}
-                onChange={(e) => update("currency", e.target.value as CurrencyCode)}
+                onChange={e =>
+                  update("currency", e.target.value as CurrencyCode)
+                }
                 disabled={submitting}
               >
                 <option value="USD">USD ($)</option>
@@ -321,7 +370,9 @@ export function RetainerForm({ record, records, clients, projects, onSubmit, onC
           <select
             className="form-select"
             value={values.billingFrequency}
-            onChange={(e) => update("billingFrequency", e.target.value as BillingFrequency)}
+            onChange={e =>
+              update("billingFrequency", e.target.value as BillingFrequency)
+            }
             disabled={submitting}
           >
             <option value="MONTHLY">Monthly</option>
@@ -337,7 +388,7 @@ export function RetainerForm({ record, records, clients, projects, onSubmit, onC
               type="date"
               className="form-input"
               value={values.startDate}
-              onChange={(e) => update("startDate", e.target.value)}
+              onChange={e => update("startDate", e.target.value)}
               disabled={submitting}
             />
           </Field>
@@ -346,7 +397,7 @@ export function RetainerForm({ record, records, clients, projects, onSubmit, onC
               type="date"
               className="form-input"
               value={values.endDate}
-              onChange={(e) => update("endDate", e.target.value)}
+              onChange={e => update("endDate", e.target.value)}
               disabled={submitting}
             />
           </Field>
@@ -363,7 +414,7 @@ export function RetainerForm({ record, records, clients, projects, onSubmit, onC
             type="number"
             className="form-input"
             value={values.alertThresholdPercent}
-            onChange={(e) => update("alertThresholdPercent", e.target.value)}
+            onChange={e => update("alertThresholdPercent", e.target.value)}
             disabled={submitting}
             placeholder="80"
             min="0"
@@ -378,7 +429,7 @@ export function RetainerForm({ record, records, clients, projects, onSubmit, onC
             <input
               type="checkbox"
               checked={values.rolloverAllowed}
-              onChange={(e) => update("rolloverAllowed", e.target.checked)}
+              onChange={e => update("rolloverAllowed", e.target.checked)}
               disabled={submitting}
             />
             <span>Allow unused hours/amount to roll over to next period</span>
@@ -387,12 +438,25 @@ export function RetainerForm({ record, records, clients, projects, onSubmit, onC
       </div>
 
       <div className="drawer-form-actions">
-        <button type="button" className="button button-quiet" onClick={onCancel} disabled={submitting}>
+        <button
+          type="button"
+          className="button button-quiet"
+          onClick={onCancel}
+          disabled={submitting}
+        >
           Cancel
         </button>
-        <button type="submit" className="button button-primary" disabled={submitting}>
+        <button
+          type="submit"
+          className="button button-primary"
+          disabled={submitting}
+        >
           <Save size={15} />
-          {submitting ? "Saving..." : record ? "Save Changes" : "Create Retainer"}
+          {submitting
+            ? "Saving..."
+            : record
+              ? "Save Changes"
+              : "Create Retainer"}
         </button>
       </div>
     </form>

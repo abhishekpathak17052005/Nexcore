@@ -13,7 +13,11 @@ export default function ClientApp() {
       defaultOptions: {
         queries: {
           retry: (failureCount, error) => {
-            if (error instanceof TRPCClientError && (error.data?.code === "UNAUTHORIZED" || error.data?.code === "FORBIDDEN")) {
+            if (
+              error instanceof TRPCClientError &&
+              (error.data?.code === "UNAUTHORIZED" ||
+                error.data?.code === "FORBIDDEN")
+            ) {
               return false;
             }
             return failureCount < 2;
@@ -29,11 +33,20 @@ export default function ClientApp() {
           url: "/api/trpc",
           transformer: superjson,
           fetch(input, init) {
-            return globalThis.fetch(input, { ...(init ?? {}), credentials: "include" });
+            return globalThis.fetch(input, {
+              ...(init ?? {}),
+              credentials: "include",
+            });
           },
         }),
       ],
-    }),
+    })
   );
-  return <trpc.Provider client={trpcClient} queryClient={queryClient}><QueryClientProvider client={queryClient}><App /></QueryClientProvider></trpc.Provider>;
+  return (
+    <trpc.Provider client={trpcClient} queryClient={queryClient}>
+      <QueryClientProvider client={queryClient}>
+        <App />
+      </QueryClientProvider>
+    </trpc.Provider>
+  );
 }

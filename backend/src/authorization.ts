@@ -21,23 +21,51 @@ export type Permission =
 
 const rolePermissions: Record<Role, readonly Permission[]> = {
   admin: [
-    "consultants.read", "consultants.manage", "clients.read", "clients.manage", "projects.read", "projects.manage",
-    "time.read", "time.write", "time.submit", "billing.approve", "metrics.utilization", "metrics.financial", "users.manage",
+    "consultants.read",
+    "consultants.manage",
+    "clients.read",
+    "clients.manage",
+    "projects.read",
+    "projects.manage",
+    "time.read",
+    "time.write",
+    "time.submit",
+    "billing.approve",
+    "metrics.utilization",
+    "metrics.financial",
+    "users.manage",
   ],
   manager: [
-    "consultants.read", "consultants.manage", "clients.read", "clients.manage", "projects.read", "projects.manage",
-    "time.read", "time.write", "time.submit", "expenses.approve", "metrics.utilization",
+    "consultants.read",
+    "consultants.manage",
+    "clients.read",
+    "clients.manage",
+    "projects.read",
+    "projects.manage",
+    "time.read",
+    "time.write",
+    "time.submit",
+    "expenses.approve",
+    "metrics.utilization",
   ],
   finance: [
-    "consultants.read", "clients.read", "clients.manage", "projects.read", "projects.manage", "time.read",
-    "expenses.approve", "billing.approve", "metrics.utilization", "metrics.financial",
+    "consultants.read",
+    "clients.read",
+    "clients.manage",
+    "projects.read",
+    "projects.manage",
+    "time.read",
+    "expenses.approve",
+    "billing.approve",
+    "metrics.utilization",
+    "metrics.financial",
   ],
   consultant: ["consultants.read", "time.read", "metrics.utilization"],
   user: [],
 };
 
 export function hasPermission(role: Role | undefined, permission: Permission) {
-  return role ? rolePermissions[role]?.includes(permission) ?? false : false;
+  return role ? (rolePermissions[role]?.includes(permission) ?? false) : false;
 }
 
 export function permissionsFor(role: Role | undefined) {
@@ -46,12 +74,16 @@ export function permissionsFor(role: Role | undefined) {
 
 export function assertActiveOrganizationMember(user: User) {
   if (user.status === "disabled") {
-    throw new TRPCError({ code: "FORBIDDEN", message: "Your account is disabled. Contact administrator." });
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Your account is disabled. Contact administrator.",
+    });
   }
   if (user.membershipStatus === "pending") {
     throw new TRPCError({
       code: "FORBIDDEN",
-      message: "Your organization membership is pending administrator approval.",
+      message:
+        "Your organization membership is pending administrator approval.",
     });
   }
   if (user.membershipStatus === "rejected") {
@@ -63,7 +95,8 @@ export function assertActiveOrganizationMember(user: User) {
   if (user.membershipStatus === "unassigned") {
     throw new TRPCError({
       code: "FORBIDDEN",
-      message: "You must join or create an organization to access this resource.",
+      message:
+        "You must join or create an organization to access this resource.",
     });
   }
 }
@@ -71,48 +104,99 @@ export function assertActiveOrganizationMember(user: User) {
 export function assertPermission(user: User, permission: Permission) {
   assertActiveOrganizationMember(user);
   if (!hasPermission(user.role, permission)) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "You do not have permission to perform this action." });
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "You do not have permission to perform this action.",
+    });
   }
 }
 
-export function assertOrganizationScope(user: User, resourceOrgId: string | null | undefined) {
+export function assertOrganizationScope(
+  user: User,
+  resourceOrgId: string | null | undefined
+) {
   assertActiveOrganizationMember(user);
-  if (resourceOrgId && user.organizationId && user.organizationId !== resourceOrgId) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "Cross-organization data access is strictly prohibited." });
+  if (
+    resourceOrgId &&
+    user.organizationId &&
+    user.organizationId !== resourceOrgId
+  ) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Cross-organization data access is strictly prohibited.",
+    });
   }
 }
 
 export function orgFilter(user: User) {
-  return { organizationId: user.organizationId ? objectId(user.organizationId) : null };
+  return {
+    organizationId: user.organizationId ? objectId(user.organizationId) : null,
+  };
 }
 
-export function assertRecordScope(user: User, consultantId: string | undefined) {
+export function assertRecordScope(
+  user: User,
+  consultantId: string | undefined
+) {
   assertActiveOrganizationMember(user);
-  if (user.role === "admin" || user.role === "manager" || user.role === "finance") return;
+  if (
+    user.role === "admin" ||
+    user.role === "manager" ||
+    user.role === "finance"
+  )
+    return;
   if (user.role === "consultant") {
-    if (!user.consultantId || !consultantId || user.consultantId !== consultantId) {
-      throw new TRPCError({ code: "FORBIDDEN", message: "This record is outside your permitted scope." });
+    if (
+      !user.consultantId ||
+      !consultantId ||
+      user.consultantId !== consultantId
+    ) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "This record is outside your permitted scope.",
+      });
     }
     return;
   }
-  throw new TRPCError({ code: "FORBIDDEN", message: "You do not have permission to access this record." });
+  throw new TRPCError({
+    code: "FORBIDDEN",
+    message: "You do not have permission to access this record.",
+  });
 }
 
 export function assertNotSelfApproval(user: User, createdBy: string) {
   if (user.id === createdBy) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "You cannot approve or reject your own time entry." });
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "You cannot approve or reject your own time entry.",
+    });
   }
 }
 
-export function assertTimeEntryApprovalScope(user: User, billingClassification: BillingClassification) {
+export function assertTimeEntryApprovalScope(
+  user: User,
+  billingClassification: BillingClassification
+) {
   if (!hasPermission(user.role, "billing.approve")) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "Only Finance or Admin can approve billable time entries." });
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Only Finance or Admin can approve billable time entries.",
+    });
   }
   if (user.role === "finance" && billingClassification !== "Billable") {
-    throw new TRPCError({ code: "FORBIDDEN", message: "Finance can approve billable time entries only." });
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Finance can approve billable time entries only.",
+    });
   }
 }
 
 export function isSupportedRole(value: unknown): value is Role {
-  return value === "admin" || value === "manager" || value === "finance" || value === "consultant" || value === "user";
+  return (
+    value === "admin" ||
+    value === "manager" ||
+    value === "finance" ||
+    value === "consultant" ||
+    value === "user"
+  );
 }

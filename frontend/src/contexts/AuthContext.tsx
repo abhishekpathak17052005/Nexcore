@@ -1,23 +1,82 @@
 import { createContext, useContext } from "react";
 
-export type ClientRole = "admin" | "manager" | "finance" | "consultant" | "user";
+export type ClientRole =
+  | "admin"
+  | "manager"
+  | "finance"
+  | "consultant"
+  | "user";
 export type ClientPermission =
-  | "consultants.read" | "consultants.manage" | "clients.read" | "clients.manage" | "projects.read" | "projects.manage"
-  | "time.read" | "time.write" | "time.submit" | "expenses.approve" | "billing.approve" | "metrics.utilization" | "metrics.financial" | "users.manage";
+  | "consultants.read"
+  | "consultants.manage"
+  | "clients.read"
+  | "clients.manage"
+  | "projects.read"
+  | "projects.manage"
+  | "time.read"
+  | "time.write"
+  | "time.submit"
+  | "expenses.approve"
+  | "billing.approve"
+  | "metrics.utilization"
+  | "metrics.financial"
+  | "users.manage";
 
 const permissions: Record<ClientRole, readonly ClientPermission[]> = {
-  admin: ["consultants.read", "consultants.manage", "clients.read", "clients.manage", "projects.read", "projects.manage", "time.read", "time.write", "time.submit", "billing.approve", "metrics.utilization", "metrics.financial", "users.manage"],
-  manager: ["consultants.read", "consultants.manage", "clients.read", "clients.manage", "projects.read", "projects.manage", "time.read", "time.write", "time.submit", "expenses.approve", "metrics.utilization"],
-  finance: ["consultants.read", "clients.read", "clients.manage", "projects.read", "projects.manage", "time.read", "expenses.approve", "billing.approve", "metrics.utilization", "metrics.financial"],
+  admin: [
+    "consultants.read",
+    "consultants.manage",
+    "clients.read",
+    "clients.manage",
+    "projects.read",
+    "projects.manage",
+    "time.read",
+    "time.write",
+    "time.submit",
+    "billing.approve",
+    "metrics.utilization",
+    "metrics.financial",
+    "users.manage",
+  ],
+  manager: [
+    "consultants.read",
+    "consultants.manage",
+    "clients.read",
+    "clients.manage",
+    "projects.read",
+    "projects.manage",
+    "time.read",
+    "time.write",
+    "time.submit",
+    "expenses.approve",
+    "metrics.utilization",
+  ],
+  finance: [
+    "consultants.read",
+    "clients.read",
+    "clients.manage",
+    "projects.read",
+    "projects.manage",
+    "time.read",
+    "expenses.approve",
+    "billing.approve",
+    "metrics.utilization",
+    "metrics.financial",
+  ],
   consultant: ["consultants.read", "time.read", "metrics.utilization"],
   user: [],
 };
 
-export function permissionsForRole(role: ClientRole | undefined): readonly ClientPermission[] {
-  return role ? permissions[role] ?? [] : [];
+export function permissionsForRole(
+  role: ClientRole | undefined
+): readonly ClientPermission[] {
+  return role ? (permissions[role] ?? []) : [];
 }
 
-export function roleHasPermission(role: ClientRole | undefined, permission: ClientPermission) {
+export function roleHasPermission(
+  role: ClientRole | undefined,
+  permission: ClientPermission
+) {
   return permissionsForRole(role).includes(permission);
 }
 
@@ -49,12 +108,16 @@ export function useAuth() {
   const value = useContext(AuthContext);
   const isActive = Boolean(
     value.user &&
-    (!value.user.membershipStatus || value.user.membershipStatus === "active") &&
-    value.user.status !== "disabled"
+      (!value.user.membershipStatus ||
+        value.user.membershipStatus === "active") &&
+      value.user.status !== "disabled"
   );
   return {
     ...value,
     isActive,
-    can: (permission: ClientPermission) => Boolean(isActive && value.user && roleHasPermission(value.user.role, permission)),
+    can: (permission: ClientPermission) =>
+      Boolean(
+        isActive && value.user && roleHasPermission(value.user.role, permission)
+      ),
   };
 }

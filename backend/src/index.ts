@@ -5,20 +5,33 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { appRouter } from "./routers";
 import { createContext } from "./core/context";
 import { checkMongoHealth } from "./mongo";
-import { getKeepAliveStatus, startKeepAliveScheduler, stopKeepAliveScheduler } from "./keepAlive";
+import {
+  getKeepAliveStatus,
+  startKeepAliveScheduler,
+  stopKeepAliveScheduler,
+} from "./keepAlive";
 
 const port = Number(process.env.PORT || "5000");
 const hostname = "0.0.0.0";
 
 async function start() {
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid PORT");
+  if (!Number.isInteger(port) || port < 1 || port > 65535)
+    throw new Error("Invalid PORT");
 
   const isProduction = process.env.NODE_ENV === "production";
   if (!process.env.MONGODB_URI) {
-    throw new Error("[Startup] Missing required environment variable: MONGODB_URI");
+    throw new Error(
+      "[Startup] Missing required environment variable: MONGODB_URI"
+    );
   }
-  if (isProduction && !process.env.SESSION_SECRET && !process.env.MANUS_JWT_SECRET) {
-    throw new Error("[Startup] Production deployment requires SESSION_SECRET for secure session management.");
+  if (
+    isProduction &&
+    !process.env.SESSION_SECRET &&
+    !process.env.MANUS_JWT_SECRET
+  ) {
+    throw new Error(
+      "[Startup] Production deployment requires SESSION_SECRET for secure session management."
+    );
   }
 
   const app = express();
@@ -28,7 +41,7 @@ async function start() {
 
   // CORS middleware with trusted origin restrictions
   const allowedOrigins = process.env.CORS_ALLOWED_ORIGINS
-    ? process.env.CORS_ALLOWED_ORIGINS.split(",").map((s) => s.trim())
+    ? process.env.CORS_ALLOWED_ORIGINS.split(",").map(s => s.trim())
     : [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
@@ -36,7 +49,9 @@ async function start() {
       ].filter(Boolean);
 
   if (isProduction && allowedOrigins.includes("*")) {
-    throw new Error("[Startup] CORS_ALLOWED_ORIGINS must list explicit origins in production; wildcard origins cannot be used with credentialed requests.");
+    throw new Error(
+      "[Startup] CORS_ALLOWED_ORIGINS must list explicit origins in production; wildcard origins cannot be used with credentialed requests."
+    );
   }
 
   app.use((req, res, next) => {
@@ -48,8 +63,14 @@ async function start() {
         res.vary("Origin");
       }
     }
-    res.setHeader("Access-Control-Allow-Methods", "GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization");
+    res.setHeader(
+      "Access-Control-Allow-Methods",
+      "GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS"
+    );
+    res.setHeader(
+      "Access-Control-Allow-Headers",
+      "Origin, X-Requested-With, Content-Type, Accept, Authorization"
+    );
     if (req.method === "OPTIONS") {
       res.sendStatus(204);
       return;
@@ -70,7 +91,10 @@ async function start() {
         status: res.statusCode,
         durationMs: duration,
       };
-      if ((url !== "/api/health" && url !== "/api/ping" && url !== "/health") || res.statusCode >= 400) {
+      if (
+        (url !== "/api/health" && url !== "/api/ping" && url !== "/health") ||
+        res.statusCode >= 400
+      ) {
         console.log(JSON.stringify(log));
       }
     });
@@ -80,7 +104,13 @@ async function start() {
   app.use(express.json({ limit: "2mb" }));
   app.use(express.urlencoded({ limit: "2mb", extended: true }));
 
-  app.get("/", (_req, res) => res.json({ status: "ok", service: "Nexcore — Consultant Utilization & Billing API", version: "1.0.0" }));
+  app.get("/", (_req, res) =>
+    res.json({
+      status: "ok",
+      service: "Nexcore — Consultant Utilization & Billing API",
+      version: "1.0.0",
+    })
+  );
 
   const handlePing = (_req: express.Request, res: express.Response) => {
     res.setHeader("Cache-Control", "no-store");
@@ -123,9 +153,12 @@ async function start() {
     res.status(statusCode).json(response);
   });
 
-  app.use("/api/trpc", createExpressMiddleware({ router: appRouter, createContext }));
+  app.use(
+    "/api/trpc",
+    createExpressMiddleware({ router: appRouter, createContext })
+  );
 
-  server.on("error", (error) => {
+  server.on("error", error => {
     console.error("Server failed:", error.message);
     process.exit(1);
   });
@@ -137,13 +170,23 @@ async function start() {
   process.on("SIGINT", shutdown);
 
   server.listen(port, hostname, async () => {
-    console.log(`[Nexcore] Backend API listening on http://${hostname}:${port} (env: ${process.env.NODE_ENV || "development"})`);
+    console.log(
+      `[Nexcore] Backend API listening on http://${hostname}:${port} (env: ${process.env.NODE_ENV || "development"})`
+    );
     startKeepAliveScheduler();
     const mongoHealth = await checkMongoHealth();
     if (mongoHealth.connected) {
-      console.log(`[Nexcore] Database connected: ${mongoHealth.database} (${mongoHealth.topology}, transactions: ${mongoHealth.transactionsSupported ? "supported" : "standalone fallback"})`);
-      if (isProduction && !mongoHealth.transactionsSupported && process.env.ALLOW_STANDALONE_IN_PROD !== "true") {
-        console.warn("[Nexcore] Standalone MongoDB detected in production; multi-document transactions require a replica set.");
+      console.log(
+        `[Nexcore] Database connected: ${mongoHealth.database} (${mongoHealth.topology}, transactions: ${mongoHealth.transactionsSupported ? "supported" : "standalone fallback"})`
+      );
+      if (
+        isProduction &&
+        !mongoHealth.transactionsSupported &&
+        process.env.ALLOW_STANDALONE_IN_PROD !== "true"
+      ) {
+        console.warn(
+          "[Nexcore] Standalone MongoDB detected in production; multi-document transactions require a replica set."
+        );
       }
     } else {
       console.error("[Nexcore] Database connection failed:", mongoHealth.error);
@@ -151,7 +194,7 @@ async function start() {
   });
 }
 
-start().catch((error) => {
+start().catch(error => {
   console.error(error);
   process.exit(1);
 });

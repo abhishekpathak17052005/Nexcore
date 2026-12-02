@@ -23,7 +23,8 @@ function normalizePingUrl(raw: string): string | null {
   if (!trimmed) return null;
   try {
     const parsed = new URL(trimmed);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:")
+      return null;
     if (!parsed.pathname || parsed.pathname === "/") {
       parsed.pathname = "/api/ping";
     }
@@ -33,7 +34,9 @@ function normalizePingUrl(raw: string): string | null {
   }
 }
 
-export function resolveKeepAliveUrls(env: NodeJS.ProcessEnv = process.env): string[] {
+export function resolveKeepAliveUrls(
+  env: NodeJS.ProcessEnv = process.env
+): string[] {
   const urls = new Set<string>();
 
   if (env.KEEP_ALIVE_URLS) {
@@ -49,7 +52,11 @@ export function resolveKeepAliveUrls(env: NodeJS.ProcessEnv = process.env): stri
   }
 
   // Also keep the deployed frontend warm via Next.js proxy (/api/ping)
-  if (env.FRONTEND_URL && !env.FRONTEND_URL.includes("localhost") && !env.FRONTEND_URL.includes("127.0.0.1")) {
+  if (
+    env.FRONTEND_URL &&
+    !env.FRONTEND_URL.includes("localhost") &&
+    !env.FRONTEND_URL.includes("127.0.0.1")
+  ) {
     const normalized = normalizePingUrl(env.FRONTEND_URL);
     if (normalized) urls.add(normalized);
   }
@@ -57,15 +64,24 @@ export function resolveKeepAliveUrls(env: NodeJS.ProcessEnv = process.env): stri
   return Array.from(urls);
 }
 
-export function isKeepAliveEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+export function isKeepAliveEnabled(
+  env: NodeJS.ProcessEnv = process.env
+): boolean {
   if (env.NODE_ENV === "test") return false;
   if (env.KEEP_ALIVE_ENABLED === "false") return false;
   if (env.KEEP_ALIVE_ENABLED === "true") return true;
-  return env.NODE_ENV === "production" && Boolean(env.RENDER || env.RENDER_EXTERNAL_URL);
+  return (
+    env.NODE_ENV === "production" &&
+    Boolean(env.RENDER || env.RENDER_EXTERNAL_URL)
+  );
 }
 
-export function parseKeepAliveIntervalMinutes(env: NodeJS.ProcessEnv = process.env): number {
-  const parsed = Number(env.KEEP_ALIVE_INTERVAL_MINUTES || DEFAULT_INTERVAL_MINUTES);
+export function parseKeepAliveIntervalMinutes(
+  env: NodeJS.ProcessEnv = process.env
+): number {
+  const parsed = Number(
+    env.KEEP_ALIVE_INTERVAL_MINUTES || DEFAULT_INTERVAL_MINUTES
+  );
   if (!Number.isFinite(parsed) || parsed < 1) return DEFAULT_INTERVAL_MINUTES;
   return Math.min(60, Math.round(parsed));
 }
@@ -82,16 +98,18 @@ let state: KeepAliveStatus = {
 export function getKeepAliveStatus(): KeepAliveStatus {
   return {
     ...state,
-    targets: state.targets.map((t) => ({ ...t })),
+    targets: state.targets.map(t => ({ ...t })),
   };
 }
 
 export async function pingKeepAliveTargets(): Promise<KeepAliveStatus> {
   const intervalMs = state.intervalMinutes * 60_000;
-  state.nextPingAt = state.enabled ? new Date(Date.now() + intervalMs).toISOString() : null;
+  state.nextPingAt = state.enabled
+    ? new Date(Date.now() + intervalMs).toISOString()
+    : null;
 
   await Promise.all(
-    state.targets.map(async (target) => {
+    state.targets.map(async target => {
       const started = Date.now();
       target.totalPings += 1;
       target.lastPingAt = new Date().toISOString();
@@ -107,15 +125,20 @@ export async function pingKeepAliveTargets(): Promise<KeepAliveStatus> {
       } catch (error) {
         target.lastStatus = null;
         target.lastLatencyMs = Date.now() - started;
-        target.lastError = error instanceof Error ? error.message.slice(0, 160) : String(error).slice(0, 160);
+        target.lastError =
+          error instanceof Error
+            ? error.message.slice(0, 160)
+            : String(error).slice(0, 160);
       }
-    }),
+    })
   );
 
   return getKeepAliveStatus();
 }
 
-export function startKeepAliveScheduler(env: NodeJS.ProcessEnv = process.env): KeepAliveStatus {
+export function startKeepAliveScheduler(
+  env: NodeJS.ProcessEnv = process.env
+): KeepAliveStatus {
   stopKeepAliveScheduler();
 
   const enabled = isKeepAliveEnabled(env);
@@ -126,8 +149,11 @@ export function startKeepAliveScheduler(env: NodeJS.ProcessEnv = process.env): K
     enabled: enabled && urls.length > 0,
     intervalMinutes,
     startedAt: enabled && urls.length > 0 ? new Date().toISOString() : null,
-    nextPingAt: enabled && urls.length > 0 ? new Date(Date.now() + intervalMinutes * 60_000).toISOString() : null,
-    targets: urls.map((url) => ({
+    nextPingAt:
+      enabled && urls.length > 0
+        ? new Date(Date.now() + intervalMinutes * 60_000).toISOString()
+        : null,
+    targets: urls.map(url => ({
       url,
       lastPingAt: null,
       lastStatus: null,
@@ -150,7 +176,7 @@ export function startKeepAliveScheduler(env: NodeJS.ProcessEnv = process.env): K
   timer.unref();
 
   console.log(
-    `[Nexcore Keep-Alive] Active every ${intervalMinutes}m for ${state.targets.map((t) => t.url).join(", ")}`,
+    `[Nexcore Keep-Alive] Active every ${intervalMinutes}m for ${state.targets.map(t => t.url).join(", ")}`
   );
 
   return getKeepAliveStatus();

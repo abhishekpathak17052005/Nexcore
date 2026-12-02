@@ -9,7 +9,7 @@ export function canViewFinancialData(actor: Pick<User, "role">): boolean {
 export function redactFinancialValues<T extends object, K extends keyof T>(
   values: T,
   actor: Pick<User, "role">,
-  keys: readonly K[],
+  keys: readonly K[]
 ): Omit<T, K> & { [P in K]: T[P] | null } {
   if (canViewFinancialData(actor)) return values;
   const redacted = { ...values } as Omit<T, K> & { [P in K]: T[P] | null };

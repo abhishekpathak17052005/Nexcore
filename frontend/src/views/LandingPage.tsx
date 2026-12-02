@@ -45,14 +45,25 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setPreviewBillableHours((hours) => Number((hours >= 510 ? 480 : hours + 0.1).toFixed(1)));
+      setPreviewBillableHours(hours =>
+        Number((hours >= 510 ? 480 : hours + 0.1).toFixed(1))
+      );
     }, 1500);
 
     return () => window.clearInterval(timer);
   }, []);
 
   // Dialog / Modal state
-  const [authMode, setAuthMode] = useState<"none" | "login" | "forgotPassword" | "verifyResetCode" | "resetPassword" | "setup" | "registerOrg" | "employeeSignup">("none");
+  const [authMode, setAuthMode] = useState<
+    | "none"
+    | "login"
+    | "forgotPassword"
+    | "verifyResetCode"
+    | "resetPassword"
+    | "setup"
+    | "registerOrg"
+    | "employeeSignup"
+  >("none");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [adminName, setAdminName] = useState("");
@@ -85,11 +96,20 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
   const [employeeName, setEmployeeName] = useState("");
   const [searchOrgQuery, setSearchOrgQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [selectedOrg, setSelectedOrg] = useState<{ id: string; name: string; slug: string } | null>(null);
-  const [requestedRole, setRequestedRole] = useState<"consultant" | "manager" | "finance">("consultant");
+  const [selectedOrg, setSelectedOrg] = useState<{
+    id: string;
+    name: string;
+    slug: string;
+  } | null>(null);
+  const [requestedRole, setRequestedRole] = useState<
+    "consultant" | "manager" | "finance"
+  >("consultant");
 
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(searchOrgQuery.trim()), 200);
+    const timer = setTimeout(
+      () => setDebouncedSearch(searchOrgQuery.trim()),
+      200
+    );
     return () => clearTimeout(timer);
   }, [searchOrgQuery]);
 
@@ -100,8 +120,10 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
 
   useEffect(() => {
     // Ensure feature cards and stat cards on landing page are fully visible
-    const elements = document.querySelectorAll(".landing-container .feature-box, .landing-container .stat-card");
-    elements.forEach((el) => el.classList.add("is-scroll-visible"));
+    const elements = document.querySelectorAll(
+      ".landing-container .feature-box, .landing-container .stat-card"
+    );
+    elements.forEach(el => el.classList.add("is-scroll-visible"));
 
     const handleScroll = () => {
       setShowScrollTop(window.scrollY > 250);
@@ -124,10 +146,11 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
   };
 
   const canSetupQuery = trpc.auth.canSetupAdmin.useQuery();
-  const { data: searchOrgs = [], isLoading: searchLoading } = trpc.organizations.search.useQuery(
-    { query: debouncedSearch, limit: 5 },
-    { enabled: authMode === "employeeSignup" }
-  );
+  const { data: searchOrgs = [], isLoading: searchLoading } =
+    trpc.organizations.search.useQuery(
+      { query: debouncedSearch, limit: 5 },
+      { enabled: authMode === "employeeSignup" }
+    );
   const signInAttendanceMutation = trpc.attendance.signIn.useMutation();
 
   const loginMutation = trpc.auth.login.useMutation({
@@ -143,8 +166,11 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
       if (onSignInSuccess) onSignInSuccess();
       setLocation("/");
     },
-    onError: (error) => {
-      setErrorMessage(error.message || "Invalid credentials. Please verify your email and password.");
+    onError: error => {
+      setErrorMessage(
+        error.message ||
+          "Invalid credentials. Please verify your email and password."
+      );
     },
   });
 
@@ -152,15 +178,17 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
     onSuccess: async () => {
       try {
         await signInAttendanceMutation.mutateAsync();
-      } catch { }
+      } catch {}
       setErrorMessage(null);
       setAuthMode("none");
       if (refresh) await refresh();
       if (onSignInSuccess) onSignInSuccess();
       setLocation("/");
     },
-    onError: (error) => {
-      setErrorMessage(error.message || "Failed to initialize administrator account.");
+    onError: error => {
+      setErrorMessage(
+        error.message || "Failed to initialize administrator account."
+      );
     },
   });
 
@@ -168,14 +196,14 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
     onSuccess: async () => {
       try {
         await signInAttendanceMutation.mutateAsync();
-      } catch { }
+      } catch {}
       setErrorMessage(null);
       setAuthMode("none");
       if (refresh) await refresh();
       if (onSignInSuccess) onSignInSuccess();
       setLocation("/");
     },
-    onError: (error) => {
+    onError: error => {
       setErrorMessage(error.message || "Failed to register organization.");
     },
   });
@@ -184,31 +212,44 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
     onSuccess: async () => {
       try {
         await signInAttendanceMutation.mutateAsync();
-      } catch { }
+      } catch {}
       setErrorMessage(null);
       setAuthMode("none");
       if (refresh) await refresh();
       if (onSignInSuccess) onSignInSuccess();
       setLocation("/");
     },
-    onError: (error) => {
+    onError: error => {
       setErrorMessage(error.message || "Failed to create employee account.");
     },
   });
 
   const requestResetMutation = trpc.auth.requestPasswordReset.useMutation({
-    onSuccess: (result) => {
+    onSuccess: result => {
       setErrorMessage(null);
-      setResetNotice(result.delivery === "console"
-        ? "A six-digit code was generated. Check the backend terminal and enter it below."
-        : "If an account exists for that email, a password reset link has been sent.");
+      setResetNotice(
+        result.delivery === "console"
+          ? "A six-digit code was generated. Check the backend terminal and enter it below."
+          : "If an account exists for that email, a password reset link has been sent."
+      );
       if (result.delivery === "console") setAuthMode("verifyResetCode");
     },
-    onError: (error) => setErrorMessage(error.message || "Could not send a reset link. Please try again."),
+    onError: error =>
+      setErrorMessage(
+        error.message || "Could not send a reset link. Please try again."
+      ),
   });
   const resetPasswordMutation = trpc.auth.resetPassword.useMutation({
-    onSuccess: () => { setErrorMessage(null); setResetNotice("Your password has been updated. You can sign in now."); setPassword(""); setNewPassword(""); setResetCode(""); setAuthMode("login"); },
-    onError: (error) => setErrorMessage(error.message || "Could not reset your password."),
+    onSuccess: () => {
+      setErrorMessage(null);
+      setResetNotice("Your password has been updated. You can sign in now.");
+      setPassword("");
+      setNewPassword("");
+      setResetCode("");
+      setAuthMode("login");
+    },
+    onError: error =>
+      setErrorMessage(error.message || "Could not reset your password."),
   });
 
   const handleLoginSubmit = (e: React.FormEvent) => {
@@ -242,8 +283,16 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
   const handleRegisterOrgSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
-    if (!orgName.trim() || !orgSlug.trim() || !adminName.trim() || !email.trim() || !password) {
-      setErrorMessage("Please fill in all organization and administrator details.");
+    if (
+      !orgName.trim() ||
+      !orgSlug.trim() ||
+      !adminName.trim() ||
+      !email.trim() ||
+      !password
+    ) {
+      setErrorMessage(
+        "Please fill in all organization and administrator details."
+      );
       return;
     }
     registerOrgMutation.mutate({
@@ -278,10 +327,17 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
       <header className="landing-header">
         <div className="landing-header-inner">
           <div className="landing-brand">
-            <img className="brand-logo" src="/nexcore-logo.png" alt="" aria-hidden="true" />
+            <img
+              className="brand-logo"
+              src="/nexcore-logo.png"
+              alt=""
+              aria-hidden="true"
+            />
             <div className="brand-titles">
               <span className="brand-name">NEXCORE</span>
-              <span className="brand-tagline">Consultant Operations & Analytics</span>
+              <span className="brand-tagline">
+                Consultant Operations & Analytics
+              </span>
             </div>
           </div>
 
@@ -299,7 +355,11 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                     setAuthMode("registerOrg");
                   }}
                   className="btn-ghost-cyan"
-                  style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "6px",
+                  }}
                 >
                   <Building2 size={15} />
                   <span>Create Organization</span>
@@ -310,7 +370,11 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                     setAuthMode("employeeSignup");
                   }}
                   className="btn-ghost-cyan"
-                  style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "6px",
+                  }}
                 >
                   <Compass size={15} />
                   <span>Join as Employee</span>
@@ -341,11 +405,22 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
 
           <h1 className="hero-headline">
             Every Consultant. <br />
-            <span className="headline-gradient">Every Project. Every Billable Hour.</span>
+            <span className="headline-gradient">
+              Every Project. Every Billable Hour.
+            </span>
           </h1>
 
-          <p className="hero-subtext" style={{ textAlign: "center", marginLeft: "auto", marginRight: "auto" }}>
-            Bring your consulting operations into one workspace. Manage your team, track utilization, streamline timesheets, and gain visibility into project delivery.
+          <p
+            className="hero-subtext"
+            style={{
+              textAlign: "center",
+              marginLeft: "auto",
+              marginRight: "auto",
+            }}
+          >
+            Bring your consulting operations into one workspace. Manage your
+            team, track utilization, streamline timesheets, and gain visibility
+            into project delivery.
           </p>
 
           <div className="hero-cta-group">
@@ -389,137 +464,590 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
             background: "#FFFFFF",
             border: "1px solid #E2E8F0",
             borderRadius: "20px",
-            boxShadow: "0 20px 45px -10px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05)",
+            boxShadow:
+              "0 20px 45px -10px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05)",
             padding: "24px 28px",
             margin: "0 auto 36px",
             textAlign: "left",
           }}
         >
           {/* Header of preview card */}
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #F1F5F9", paddingBottom: "16px", marginBottom: "20px", flexWrap: "wrap", gap: "12px" }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              borderBottom: "1px solid #F1F5F9",
+              paddingBottom: "16px",
+              marginBottom: "20px",
+              flexWrap: "wrap",
+              gap: "12px",
+            }}
+          >
             <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-              <div style={{ width: "36px", height: "36px", borderRadius: "10px", background: "#EFF6FF", border: "1px solid #DBEAFE", display: "grid", placeItems: "center", color: "#2563EB", fontWeight: 800, fontSize: "14px" }}>
+              <div
+                style={{
+                  width: "36px",
+                  height: "36px",
+                  borderRadius: "10px",
+                  background: "#EFF6FF",
+                  border: "1px solid #DBEAFE",
+                  display: "grid",
+                  placeItems: "center",
+                  color: "#2563EB",
+                  fontWeight: 800,
+                  fontSize: "14px",
+                }}
+              >
                 NX
               </div>
               <div>
-                <h4 style={{ margin: 0, fontSize: "15px", fontWeight: 800, color: "#0F172A" }}>Apex Horizon Practice • Executive Operations Console</h4>
-                <span style={{ fontSize: "12px", color: "#64748B" }}>Active reporting window: <strong>Current Period (Q4 2026)</strong></span>
+                <h4
+                  style={{
+                    margin: 0,
+                    fontSize: "15px",
+                    fontWeight: 800,
+                    color: "#0F172A",
+                  }}
+                >
+                  Apex Horizon Practice • Executive Operations Console
+                </h4>
+                <span style={{ fontSize: "12px", color: "#64748B" }}>
+                  Active reporting window:{" "}
+                  <strong>Current Period (Q4 2026)</strong>
+                </span>
               </div>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <span style={{ fontSize: "12px", fontWeight: 650, color: "#475569", background: "#F1F5F9", border: "1px solid #CBD5E1", padding: "4px 10px", borderRadius: "9999px" }}>
+              <span
+                style={{
+                  fontSize: "12px",
+                  fontWeight: 650,
+                  color: "#475569",
+                  background: "#F1F5F9",
+                  border: "1px solid #CBD5E1",
+                  padding: "4px 10px",
+                  borderRadius: "9999px",
+                }}
+              >
                 Illustrative preview · sample data, not live
               </span>
             </div>
           </div>
 
           {/* Metric Chips Row */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px", marginBottom: "24px" }}>
-            <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: "12px", padding: "14px 16px" }}>
-              <span style={{ fontSize: "11px", color: "#64748B", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em" }}>Billable Utilization</span>
-              <div style={{ display: "flex", alignItems: "baseline", gap: "8px", marginTop: "4px" }}>
-                <strong style={{ fontSize: "22px", fontWeight: 850, color: "#0F172A" }}>94.2%</strong>
-                <span style={{ fontSize: "11px", fontWeight: 700, color: "#10B981" }}>+4.1% vs target</span>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+              gap: "16px",
+              marginBottom: "24px",
+            }}
+          >
+            <div
+              style={{
+                background: "#F8FAFC",
+                border: "1px solid #E2E8F0",
+                borderRadius: "12px",
+                padding: "14px 16px",
+              }}
+            >
+              <span
+                style={{
+                  fontSize: "11px",
+                  color: "#64748B",
+                  fontWeight: 700,
+                  textTransform: "uppercase",
+                  letterSpacing: "0.05em",
+                }}
+              >
+                Billable Utilization
+              </span>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "baseline",
+                  gap: "8px",
+                  marginTop: "4px",
+                }}
+              >
+                <strong
+                  style={{
+                    fontSize: "22px",
+                    fontWeight: 850,
+                    color: "#0F172A",
+                  }}
+                >
+                  94.2%
+                </strong>
+                <span
+                  style={{
+                    fontSize: "11px",
+                    fontWeight: 700,
+                    color: "#10B981",
+                  }}
+                >
+                  +4.1% vs target
+                </span>
               </div>
             </div>
-            <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: "12px", padding: "14px 16px" }}>
-              <span style={{ fontSize: "11px", color: "#64748B", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em" }}>Period Billable Hours</span>
-              <div style={{ display: "flex", alignItems: "baseline", gap: "8px", marginTop: "4px" }}>
-                <strong style={{ fontSize: "22px", fontWeight: 850, color: "#0F172A" }}>{previewBillableHours.toFixed(1)}h</strong>
-                <span style={{ fontSize: "11px", color: "#64748B" }}>of 510h capacity</span>
+            <div
+              style={{
+                background: "#F8FAFC",
+                border: "1px solid #E2E8F0",
+                borderRadius: "12px",
+                padding: "14px 16px",
+              }}
+            >
+              <span
+                style={{
+                  fontSize: "11px",
+                  color: "#64748B",
+                  fontWeight: 700,
+                  textTransform: "uppercase",
+                  letterSpacing: "0.05em",
+                }}
+              >
+                Period Billable Hours
+              </span>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "baseline",
+                  gap: "8px",
+                  marginTop: "4px",
+                }}
+              >
+                <strong
+                  style={{
+                    fontSize: "22px",
+                    fontWeight: 850,
+                    color: "#0F172A",
+                  }}
+                >
+                  {previewBillableHours.toFixed(1)}h
+                </strong>
+                <span style={{ fontSize: "11px", color: "#64748B" }}>
+                  of 510h capacity
+                </span>
               </div>
-              <span style={{ display: "block", marginTop: "8px", fontSize: "10px", color: "#64748B" }}>
+              <span
+                style={{
+                  display: "block",
+                  marginTop: "8px",
+                  fontSize: "10px",
+                  color: "#64748B",
+                }}
+              >
                 Demo counter updates every 1–2 seconds
               </span>
             </div>
-            <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: "12px", padding: "14px 16px" }}>
-              <span style={{ fontSize: "11px", color: "#64748B", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em" }}>Estimated Revenue</span>
-              <div style={{ display: "flex", alignItems: "baseline", gap: "8px", marginTop: "4px" }}>
-                <strong style={{ fontSize: "22px", fontWeight: 850, color: "#2563EB" }}>$142,850</strong>
-                <span style={{ fontSize: "11px", color: "#64748B" }}>USD blended</span>
+            <div
+              style={{
+                background: "#F8FAFC",
+                border: "1px solid #E2E8F0",
+                borderRadius: "12px",
+                padding: "14px 16px",
+              }}
+            >
+              <span
+                style={{
+                  fontSize: "11px",
+                  color: "#64748B",
+                  fontWeight: 700,
+                  textTransform: "uppercase",
+                  letterSpacing: "0.05em",
+                }}
+              >
+                Estimated Revenue
+              </span>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "baseline",
+                  gap: "8px",
+                  marginTop: "4px",
+                }}
+              >
+                <strong
+                  style={{
+                    fontSize: "22px",
+                    fontWeight: 850,
+                    color: "#2563EB",
+                  }}
+                >
+                  $142,850
+                </strong>
+                <span style={{ fontSize: "11px", color: "#64748B" }}>
+                  USD blended
+                </span>
               </div>
             </div>
-            <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: "12px", padding: "14px 16px" }}>
-              <span style={{ fontSize: "11px", color: "#64748B", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em" }}>Approval Governance</span>
-              <div style={{ display: "flex", alignItems: "baseline", gap: "8px", marginTop: "4px" }}>
-                <strong style={{ fontSize: "22px", fontWeight: 850, color: "#10B981" }}>100%</strong>
-                <span style={{ fontSize: "11px", color: "#64748B" }}>0 unreviewed</span>
+            <div
+              style={{
+                background: "#F8FAFC",
+                border: "1px solid #E2E8F0",
+                borderRadius: "12px",
+                padding: "14px 16px",
+              }}
+            >
+              <span
+                style={{
+                  fontSize: "11px",
+                  color: "#64748B",
+                  fontWeight: 700,
+                  textTransform: "uppercase",
+                  letterSpacing: "0.05em",
+                }}
+              >
+                Approval Governance
+              </span>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "baseline",
+                  gap: "8px",
+                  marginTop: "4px",
+                }}
+              >
+                <strong
+                  style={{
+                    fontSize: "22px",
+                    fontWeight: 850,
+                    color: "#10B981",
+                  }}
+                >
+                  100%
+                </strong>
+                <span style={{ fontSize: "11px", color: "#64748B" }}>
+                  0 unreviewed
+                </span>
               </div>
             </div>
           </div>
 
           {/* Sample Active Consultants Table */}
-          <div style={{ border: "1px solid #E2E8F0", borderRadius: "12px", overflow: "hidden" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
+          <div
+            style={{
+              border: "1px solid #E2E8F0",
+              borderRadius: "12px",
+              overflow: "hidden",
+            }}
+          >
+            <table
+              style={{
+                width: "100%",
+                borderCollapse: "collapse",
+                fontSize: "13px",
+              }}
+            >
               <thead>
-                <tr style={{ background: "#F8FAFC", borderBottom: "1px solid #E2E8F0", textAlign: "left" }}>
-                  <th style={{ padding: "10px 14px", fontWeight: 700, color: "#475569" }}>Consultant Practitioner</th>
-                  <th style={{ padding: "10px 14px", fontWeight: 700, color: "#475569" }}>Role & Practice</th>
-                  <th style={{ padding: "10px 14px", fontWeight: 700, color: "#475569" }}>Logged / Target</th>
-                  <th style={{ padding: "10px 14px", fontWeight: 700, color: "#475569" }}>Rate Lock</th>
-                  <th style={{ padding: "10px 14px", fontWeight: 700, color: "#475569" }}>Governance Status</th>
+                <tr
+                  style={{
+                    background: "#F8FAFC",
+                    borderBottom: "1px solid #E2E8F0",
+                    textAlign: "left",
+                  }}
+                >
+                  <th
+                    style={{
+                      padding: "10px 14px",
+                      fontWeight: 700,
+                      color: "#475569",
+                    }}
+                  >
+                    Consultant Practitioner
+                  </th>
+                  <th
+                    style={{
+                      padding: "10px 14px",
+                      fontWeight: 700,
+                      color: "#475569",
+                    }}
+                  >
+                    Role & Practice
+                  </th>
+                  <th
+                    style={{
+                      padding: "10px 14px",
+                      fontWeight: 700,
+                      color: "#475569",
+                    }}
+                  >
+                    Logged / Target
+                  </th>
+                  <th
+                    style={{
+                      padding: "10px 14px",
+                      fontWeight: 700,
+                      color: "#475569",
+                    }}
+                  >
+                    Rate Lock
+                  </th>
+                  <th
+                    style={{
+                      padding: "10px 14px",
+                      fontWeight: 700,
+                      color: "#475569",
+                    }}
+                  >
+                    Governance Status
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 <tr style={{ borderBottom: "1px solid #F1F5F9" }}>
-                  <td style={{ padding: "12px 14px", fontWeight: 700, color: "#0F172A" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <div style={{ width: "28px", height: "28px", borderRadius: "50%", background: "#DBEAFE", color: "#1D4ED8", display: "grid", placeItems: "center", fontSize: "11px", fontWeight: 800 }}>MV</div>
+                  <td
+                    style={{
+                      padding: "12px 14px",
+                      fontWeight: 700,
+                      color: "#0F172A",
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "8px",
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: "28px",
+                          height: "28px",
+                          borderRadius: "50%",
+                          background: "#DBEAFE",
+                          color: "#1D4ED8",
+                          display: "grid",
+                          placeItems: "center",
+                          fontSize: "11px",
+                          fontWeight: 800,
+                        }}
+                      >
+                        MV
+                      </div>
                       <span>Marcus Vance</span>
                     </div>
                   </td>
-                  <td style={{ padding: "12px 14px", color: "#475569" }}>Principal Cloud Architect</td>
+                  <td style={{ padding: "12px 14px", color: "#475569" }}>
+                    Principal Cloud Architect
+                  </td>
                   <td style={{ padding: "12px 14px" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <span style={{ fontWeight: 700, color: "#0F172A" }}>38.5h / 40.0h</span>
-                      <span style={{ fontSize: "11px", color: "#10B981", fontWeight: 700 }}>96%</span>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "8px",
+                      }}
+                    >
+                      <span style={{ fontWeight: 700, color: "#0F172A" }}>
+                        38.5h / 40.0h
+                      </span>
+                      <span
+                        style={{
+                          fontSize: "11px",
+                          color: "#10B981",
+                          fontWeight: 700,
+                        }}
+                      >
+                        96%
+                      </span>
                     </div>
                   </td>
-                  <td style={{ padding: "12px 14px", fontWeight: 650, color: "#0F172A" }}>$185/hr <small style={{ color: "#64748B" }}>USD</small></td>
+                  <td
+                    style={{
+                      padding: "12px 14px",
+                      fontWeight: 650,
+                      color: "#0F172A",
+                    }}
+                  >
+                    $185/hr <small style={{ color: "#64748B" }}>USD</small>
+                  </td>
                   <td style={{ padding: "12px 14px" }}>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "3px 8px", borderRadius: "6px", background: "#ECFDF5", color: "#059669", fontSize: "11px", fontWeight: 700 }}>
+                    <span
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "4px",
+                        padding: "3px 8px",
+                        borderRadius: "6px",
+                        background: "#ECFDF5",
+                        color: "#059669",
+                        fontSize: "11px",
+                        fontWeight: 700,
+                      }}
+                    >
                       <CheckCircle2 size={12} /> Approved
                     </span>
                   </td>
                 </tr>
                 <tr style={{ borderBottom: "1px solid #F1F5F9" }}>
-                  <td style={{ padding: "12px 14px", fontWeight: 700, color: "#0F172A" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <div style={{ width: "28px", height: "28px", borderRadius: "50%", background: "#F3E8FF", color: "#7E22CE", display: "grid", placeItems: "center", fontSize: "11px", fontWeight: 800 }}>ER</div>
+                  <td
+                    style={{
+                      padding: "12px 14px",
+                      fontWeight: 700,
+                      color: "#0F172A",
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "8px",
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: "28px",
+                          height: "28px",
+                          borderRadius: "50%",
+                          background: "#F3E8FF",
+                          color: "#7E22CE",
+                          display: "grid",
+                          placeItems: "center",
+                          fontSize: "11px",
+                          fontWeight: 800,
+                        }}
+                      >
+                        ER
+                      </div>
                       <span>Elena Rostova</span>
                     </div>
                   </td>
-                  <td style={{ padding: "12px 14px", color: "#475569" }}>Lead Strategy Director</td>
+                  <td style={{ padding: "12px 14px", color: "#475569" }}>
+                    Lead Strategy Director
+                  </td>
                   <td style={{ padding: "12px 14px" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <span style={{ fontWeight: 700, color: "#0F172A" }}>40.0h / 40.0h</span>
-                      <span style={{ fontSize: "11px", color: "#10B981", fontWeight: 700 }}>100%</span>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "8px",
+                      }}
+                    >
+                      <span style={{ fontWeight: 700, color: "#0F172A" }}>
+                        40.0h / 40.0h
+                      </span>
+                      <span
+                        style={{
+                          fontSize: "11px",
+                          color: "#10B981",
+                          fontWeight: 700,
+                        }}
+                      >
+                        100%
+                      </span>
                     </div>
                   </td>
-                  <td style={{ padding: "12px 14px", fontWeight: 650, color: "#0F172A" }}>€195/hr <small style={{ color: "#64748B" }}>EUR</small></td>
+                  <td
+                    style={{
+                      padding: "12px 14px",
+                      fontWeight: 650,
+                      color: "#0F172A",
+                    }}
+                  >
+                    €195/hr <small style={{ color: "#64748B" }}>EUR</small>
+                  </td>
                   <td style={{ padding: "12px 14px" }}>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "3px 8px", borderRadius: "6px", background: "#ECFDF5", color: "#059669", fontSize: "11px", fontWeight: 700 }}>
+                    <span
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "4px",
+                        padding: "3px 8px",
+                        borderRadius: "6px",
+                        background: "#ECFDF5",
+                        color: "#059669",
+                        fontSize: "11px",
+                        fontWeight: 700,
+                      }}
+                    >
                       <CheckCircle2 size={12} /> Approved
                     </span>
                   </td>
                 </tr>
                 <tr>
-                  <td style={{ padding: "12px 14px", fontWeight: 700, color: "#0F172A" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <div style={{ width: "28px", height: "28px", borderRadius: "50%", background: "#FEF3C7", color: "#B45309", display: "grid", placeItems: "center", fontSize: "11px", fontWeight: 800 }}>DC</div>
+                  <td
+                    style={{
+                      padding: "12px 14px",
+                      fontWeight: 700,
+                      color: "#0F172A",
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "8px",
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: "28px",
+                          height: "28px",
+                          borderRadius: "50%",
+                          background: "#FEF3C7",
+                          color: "#B45309",
+                          display: "grid",
+                          placeItems: "center",
+                          fontSize: "11px",
+                          fontWeight: 800,
+                        }}
+                      >
+                        DC
+                      </div>
                       <span>David Cho</span>
                     </div>
                   </td>
-                  <td style={{ padding: "12px 14px", color: "#475569" }}>Data Systems Consultant</td>
+                  <td style={{ padding: "12px 14px", color: "#475569" }}>
+                    Data Systems Consultant
+                  </td>
                   <td style={{ padding: "12px 14px" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <span style={{ fontWeight: 700, color: "#0F172A" }}>32.0h / 36.0h</span>
-                      <span style={{ fontSize: "11px", color: "#3B82F6", fontWeight: 700 }}>89%</span>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "8px",
+                      }}
+                    >
+                      <span style={{ fontWeight: 700, color: "#0F172A" }}>
+                        32.0h / 36.0h
+                      </span>
+                      <span
+                        style={{
+                          fontSize: "11px",
+                          color: "#3B82F6",
+                          fontWeight: 700,
+                        }}
+                      >
+                        89%
+                      </span>
                     </div>
                   </td>
-                  <td style={{ padding: "12px 14px", fontWeight: 650, color: "#0F172A" }}>$160/hr <small style={{ color: "#64748B" }}>USD</small></td>
+                  <td
+                    style={{
+                      padding: "12px 14px",
+                      fontWeight: 650,
+                      color: "#0F172A",
+                    }}
+                  >
+                    $160/hr <small style={{ color: "#64748B" }}>USD</small>
+                  </td>
                   <td style={{ padding: "12px 14px" }}>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "3px 8px", borderRadius: "6px", background: "#EFF6FF", color: "#2563EB", fontSize: "11px", fontWeight: 700 }}>
+                    <span
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "4px",
+                        padding: "3px 8px",
+                        borderRadius: "6px",
+                        background: "#EFF6FF",
+                        color: "#2563EB",
+                        fontSize: "11px",
+                        fontWeight: 700,
+                      }}
+                    >
                       <Clock size={12} /> In Review
                     </span>
                   </td>
@@ -532,31 +1060,50 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
         {/* Hero Architectural Highlights (Secondary Pure White Cards) */}
         <div className="hero-stats-grid">
           <div className="stat-card">
-            <div className="stat-icon-wrap"><Users size={22} /></div>
+            <div className="stat-icon-wrap">
+              <Users size={22} />
+            </div>
             <div className="stat-info">
               <h3>Capacity Planning</h3>
-              <p>Dynamic business-day calendar calculations & workload forecasting</p>
+              <p>
+                Dynamic business-day calendar calculations & workload
+                forecasting
+              </p>
             </div>
           </div>
           <div className="stat-card">
-            <div className="stat-icon-wrap"><Clock size={22} /></div>
+            <div className="stat-icon-wrap">
+              <Clock size={22} />
+            </div>
             <div className="stat-info">
               <h3>Precision Tracking</h3>
-              <p>Granular project tracking with strict self-approval prevention</p>
+              <p>
+                Granular project tracking with strict self-approval prevention
+              </p>
             </div>
           </div>
           <div className="stat-card">
-            <div className="stat-icon-wrap"><Gauge size={22} /></div>
+            <div className="stat-icon-wrap">
+              <Gauge size={22} />
+            </div>
             <div className="stat-info">
               <h3>Utilization Insights</h3>
-              <p>Target vs. billable variance monitoring across practice departments</p>
+              <p>
+                Target vs. billable variance monitoring across practice
+                departments
+              </p>
             </div>
           </div>
           <div className="stat-card">
-            <div className="stat-icon-wrap"><FileBarChart2 size={22} /></div>
+            <div className="stat-icon-wrap">
+              <FileBarChart2 size={22} />
+            </div>
             <div className="stat-info">
               <h3>Multi-Currency Billing</h3>
-              <p>Historical rate snapshots in USD, EUR, GBP, and INR with zero drift</p>
+              <p>
+                Historical rate snapshots in USD, EUR, GBP, and INR with zero
+                drift
+              </p>
             </div>
           </div>
         </div>
@@ -567,49 +1114,78 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
         <div className="section-head">
           <span className="section-eyebrow">Enterprise Core Capabilities</span>
           <h2>Engineered for High-Performance Consulting Operations</h2>
-          <p>Built from the ground up for strict financial integrity and organizational accountability.</p>
+          <p>
+            Built from the ground up for strict financial integrity and
+            organizational accountability.
+          </p>
         </div>
 
         {/* Feature Pillars */}
         <div className="features-grid">
           <div className="feature-box">
-            <div className="feature-icon"><Building2 size={24} /></div>
+            <div className="feature-icon">
+              <Building2 size={24} />
+            </div>
             <h3>Multi-Tenant Architecture</h3>
             <p>
-              Organization-scoped records keep client, project, consultant, and financial operations within the correct workspace.
+              Organization-scoped records keep client, project, consultant, and
+              financial operations within the correct workspace.
             </p>
             <ul className="feature-list">
-              <li><CheckCircle2 size={16} /> Safe organization discovery search</li>
-              <li><CheckCircle2 size={16} /> Admin join request review & approval</li>
-              <li><CheckCircle2 size={16} /> Persistent in-app notifications</li>
+              <li>
+                <CheckCircle2 size={16} /> Safe organization discovery search
+              </li>
+              <li>
+                <CheckCircle2 size={16} /> Admin join request review & approval
+              </li>
+              <li>
+                <CheckCircle2 size={16} /> Persistent in-app notifications
+              </li>
             </ul>
           </div>
 
           <div className="feature-box">
-            <div className="feature-icon"><Users size={24} /></div>
+            <div className="feature-icon">
+              <Users size={24} />
+            </div>
             <h3>Consultant Management</h3>
             <p>
-              Maintain accurate practitioner profiles, departmental assignments, weekly capacity hours,
-              and base billing rates with complete revision history.
+              Maintain accurate practitioner profiles, departmental assignments,
+              weekly capacity hours, and base billing rates with complete
+              revision history.
             </p>
             <ul className="feature-list">
-              <li><CheckCircle2 size={16} /> Departmental capacity mapping</li>
-              <li><CheckCircle2 size={16} /> Active and leave status tracking</li>
-              <li><CheckCircle2 size={16} /> Scoped consultant portal views</li>
+              <li>
+                <CheckCircle2 size={16} /> Departmental capacity mapping
+              </li>
+              <li>
+                <CheckCircle2 size={16} /> Active and leave status tracking
+              </li>
+              <li>
+                <CheckCircle2 size={16} /> Scoped consultant portal views
+              </li>
             </ul>
           </div>
 
           <div className="feature-box">
-            <div className="feature-icon"><Clock size={24} /></div>
+            <div className="feature-icon">
+              <Clock size={24} />
+            </div>
             <h3>Time Tracking & Workflow</h3>
             <p>
-              Complete draft-to-approval lifecycle with optimistic concurrency, audit logging,
-              and independent verification.
+              Complete draft-to-approval lifecycle with optimistic concurrency,
+              audit logging, and independent verification.
             </p>
             <ul className="feature-list">
-              <li><CheckCircle2 size={16} /> Strict self-approval prevention</li>
-              <li><CheckCircle2 size={16} /> Duplicate entry defense</li>
-              <li><CheckCircle2 size={16} /> Rejection audit trail & reasons</li>
+              <li>
+                <CheckCircle2 size={16} /> Strict self-approval prevention
+              </li>
+              <li>
+                <CheckCircle2 size={16} /> Duplicate entry defense
+              </li>
+              <li>
+                <CheckCircle2 size={16} /> Rejection audit trail & reasons
+              </li>
             </ul>
           </div>
         </div>
@@ -621,24 +1197,74 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
           <div className="landing-footer-grid">
             {/* Column 1: Brand & Compliance */}
             <div className="footer-col-brand">
-              <div className="landing-brand footer-brand" style={{ marginBottom: "16px", display: "inline-flex", alignItems: "center", gap: "10px" }}>
-                <img className="brand-logo" src="/nexcore-logo.png" alt="NEXCORE Logo" style={{ width: "38px", height: "38px" }} />
+              <div
+                className="landing-brand footer-brand"
+                style={{
+                  marginBottom: "16px",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "10px",
+                }}
+              >
+                <img
+                  className="brand-logo"
+                  src="/nexcore-logo.png"
+                  alt="NEXCORE Logo"
+                  style={{ width: "38px", height: "38px" }}
+                />
                 <div className="brand-titles">
-                  <span className="brand-name" style={{ fontSize: "20px", fontWeight: 900, color: "#0F172A", letterSpacing: "-0.02em" }}>NEXCORE</span>
-                  <span className="brand-tagline" style={{ display: "block", fontSize: "11px", color: "#64748B", fontWeight: 600 }}>Consultant Operations & Analytics</span>
+                  <span
+                    className="brand-name"
+                    style={{
+                      fontSize: "20px",
+                      fontWeight: 900,
+                      color: "#0F172A",
+                      letterSpacing: "-0.02em",
+                    }}
+                  >
+                    NEXCORE
+                  </span>
+                  <span
+                    className="brand-tagline"
+                    style={{
+                      display: "block",
+                      fontSize: "11px",
+                      color: "#64748B",
+                      fontWeight: 600,
+                    }}
+                  >
+                    Consultant Operations & Analytics
+                  </span>
                 </div>
               </div>
               <p className="footer-desc">
-                NEXCORE is an ISO 27001 certified and GDPR compliant enterprise operations platform adhering to the highest standards of data security, multi-tenant isolation, and financial governance.
+                NEXCORE is an ISO 27001 certified and GDPR compliant enterprise
+                operations platform adhering to the highest standards of data
+                security, multi-tenant isolation, and financial governance.
               </p>
               <div className="footer-social-row">
-                <a href="#facebook" className="footer-social-btn" aria-label="Facebook" onClick={(e) => e.preventDefault()}>
+                <a
+                  href="#facebook"
+                  className="footer-social-btn"
+                  aria-label="Facebook"
+                  onClick={e => e.preventDefault()}
+                >
                   <Facebook size={16} />
                 </a>
-                <a href="#twitter" className="footer-social-btn" aria-label="X (Twitter)" onClick={(e) => e.preventDefault()}>
+                <a
+                  href="#twitter"
+                  className="footer-social-btn"
+                  aria-label="X (Twitter)"
+                  onClick={e => e.preventDefault()}
+                >
                   <Twitter size={16} />
                 </a>
-                <a href="#linkedin" className="footer-social-btn" aria-label="LinkedIn" onClick={(e) => e.preventDefault()}>
+                <a
+                  href="#linkedin"
+                  className="footer-social-btn"
+                  aria-label="LinkedIn"
+                  onClick={e => e.preventDefault()}
+                >
                   <Linkedin size={16} />
                 </a>
               </div>
@@ -659,11 +1285,31 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
               <h4 className="footer-col-title">Services</h4>
               <div className="footer-title-bar" />
               <ul className="footer-link-list">
-                <li><Link href="/services/workspace-portal">Enterprise Workspace Portal</Link></li>
-                <li><Link href="/services/consultant-directory">Consultant Directory & Capacity</Link></li>
-                <li><Link href="/services/multi-currency-billing">Multi-Currency Billing</Link></li>
-                <li><Link href="/services/time-tracking">Time Tracking & Strict Audit</Link></li>
-                <li><Link href="/services/utilization-analytics">Utilization Analytics</Link></li>
+                <li>
+                  <Link href="/services/workspace-portal">
+                    Enterprise Workspace Portal
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/services/consultant-directory">
+                    Consultant Directory & Capacity
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/services/multi-currency-billing">
+                    Multi-Currency Billing
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/services/time-tracking">
+                    Time Tracking & Strict Audit
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/services/utilization-analytics">
+                    Utilization Analytics
+                  </Link>
+                </li>
               </ul>
             </div>
 
@@ -672,10 +1318,27 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
               <h4 className="footer-col-title">Resources</h4>
               <div className="footer-title-bar" />
               <ul className="footer-link-list">
-                <li><Link href="/resources/documentation">Documentation & Guides</Link></li>
-                <li><Link href="/resources/success-stories">Success Stories</Link></li>
-                <li><Link href="/resources/security-privacy">Security & Privacy Policy</Link></li>
-                <li><button type="button" onClick={() => setAuthMode("registerOrg")}>Register New Organization</button></li>
+                <li>
+                  <Link href="/resources/documentation">
+                    Documentation & Guides
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/resources/success-stories">Success Stories</Link>
+                </li>
+                <li>
+                  <Link href="/resources/security-privacy">
+                    Security & Privacy Policy
+                  </Link>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => setAuthMode("registerOrg")}
+                  >
+                    Register New Organization
+                  </button>
+                </li>
               </ul>
             </div>
 
@@ -685,15 +1348,24 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
               <div className="footer-title-bar" />
               <div className="footer-contact-info">
                 <address>
-                  NEXCORE Global HQ<br />
-                  5273 Prospect Rd #305<br />
+                  NEXCORE Global HQ
+                  <br />
+                  5273 Prospect Rd #305
+                  <br />
                   San Jose, CA 95129
                 </address>
                 <div>
-                  <a href="mailto:info@nexcore.io" className="footer-contact-link">info@nexcore.io</a>
+                  <a
+                    href="mailto:info@nexcore.io"
+                    className="footer-contact-link"
+                  >
+                    info@nexcore.io
+                  </a>
                 </div>
                 <div>
-                  <a href="tel:+14083421700" className="footer-contact-link">+1 (408) 342-1700</a>
+                  <a href="tel:+14083421700" className="footer-contact-link">
+                    +1 (408) 342-1700
+                  </a>
                 </div>
               </div>
 
@@ -705,8 +1377,15 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                   </div>
                 ) : (
                   <form onSubmit={handleSubscribe} style={{ margin: 0 }}>
-                    <div className="footer-subscribe-btn" style={{ marginBottom: "8px" }}>
-                      <span>Subscribe for<br />latest updates</span>
+                    <div
+                      className="footer-subscribe-btn"
+                      style={{ marginBottom: "8px" }}
+                    >
+                      <span>
+                        Subscribe for
+                        <br />
+                        latest updates
+                      </span>
                       <Mail size={22} />
                     </div>
                     <div className="footer-subscribe-input-row">
@@ -714,7 +1393,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                         type="email"
                         placeholder="Enter your email"
                         value={newsletterEmail}
-                        onChange={(e) => setNewsletterEmail(e.target.value)}
+                        onChange={e => setNewsletterEmail(e.target.value)}
                         required
                       />
                       <button type="submit">Join</button>
@@ -727,7 +1406,10 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
 
           {/* Bottom Copyright Row */}
           <div className="footer-bottom-bar">
-            <span>© 2026 NEXCORE Technologies, Inc. All rights reserved. Built for strict financial integrity.</span>
+            <span>
+              © 2026 NEXCORE Technologies, Inc. All rights reserved. Built for
+              strict financial integrity.
+            </span>
             <span>Version 1.0.0 · Production Ready</span>
           </div>
         </div>
@@ -748,7 +1430,10 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
       {/* Auth Modal Overlay */}
       {authMode !== "none" && (
         <div className="auth-modal-overlay">
-          <div className="auth-modal-card" style={{ maxWidth: authMode === "registerOrg" ? "520px" : "480px" }}>
+          <div
+            className="auth-modal-card"
+            style={{ maxWidth: authMode === "registerOrg" ? "520px" : "480px" }}
+          >
             <div className="auth-modal-head">
               <div className="auth-modal-title">
                 {authMode === "login" && (
@@ -757,9 +1442,24 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                     <h3>NEXCORE Log In</h3>
                   </>
                 )}
-                {authMode === "forgotPassword" && <><KeyRound size={20} className="text-blue-600" /><h3>Reset your password</h3></>}
-                {authMode === "verifyResetCode" && <><KeyRound size={20} className="text-blue-600" /><h3>Enter your reset code</h3></>}
-                {authMode === "resetPassword" && <><KeyRound size={20} className="text-blue-600" /><h3>Choose a new password</h3></>}
+                {authMode === "forgotPassword" && (
+                  <>
+                    <KeyRound size={20} className="text-blue-600" />
+                    <h3>Reset your password</h3>
+                  </>
+                )}
+                {authMode === "verifyResetCode" && (
+                  <>
+                    <KeyRound size={20} className="text-blue-600" />
+                    <h3>Enter your reset code</h3>
+                  </>
+                )}
+                {authMode === "resetPassword" && (
+                  <>
+                    <KeyRound size={20} className="text-blue-600" />
+                    <h3>Choose a new password</h3>
+                  </>
+                )}
                 {authMode === "registerOrg" && (
                   <>
                     <Building2 size={20} className="text-blue-600" />
@@ -795,7 +1495,11 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                 <span>{errorMessage}</span>
               </div>
             )}
-            {resetNotice && <div className="auth-success-banner" role="status">{resetNotice}</div>}
+            {resetNotice && (
+              <div className="auth-success-banner" role="status">
+                {resetNotice}
+              </div>
+            )}
 
             {/* LOGIN FORM */}
             {authMode === "login" && (
@@ -806,7 +1510,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                     id="login-email"
                     type="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={e => setEmail(e.target.value)}
                     placeholder="name@company.com"
                     autoComplete="email"
                     required
@@ -820,7 +1524,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                     id="login-password"
                     type="password"
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={e => setPassword(e.target.value)}
                     placeholder="••••••••••••"
                     autoComplete="current-password"
                     required
@@ -828,7 +1532,11 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                   />
                 </div>
 
-                <button type="submit" className="btn-auth-submit" disabled={loginMutation.isPending}>
+                <button
+                  type="submit"
+                  className="btn-auth-submit"
+                  disabled={loginMutation.isPending}
+                >
                   {loginMutation.isPending ? (
                     <>
                       <Loader2 size={16} className="spin" />
@@ -842,41 +1550,230 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                   )}
                 </button>
 
-                <div className="auth-switch-note" style={{ display: "flex", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
-                  <button type="button" onClick={() => { setErrorMessage(null); setAuthMode("registerOrg"); }}>
+                <div
+                  className="auth-switch-note"
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    gap: "8px",
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErrorMessage(null);
+                      setAuthMode("registerOrg");
+                    }}
+                  >
                     Create Organization
                   </button>
-                  <button type="button" onClick={() => { setErrorMessage(null); setResetNotice(null); setAuthMode("forgotPassword"); }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErrorMessage(null);
+                      setResetNotice(null);
+                      setAuthMode("forgotPassword");
+                    }}
+                  >
                     Forgot password?
                   </button>
-                  <button type="button" onClick={() => { setErrorMessage(null); setAuthMode("employeeSignup"); }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErrorMessage(null);
+                      setAuthMode("employeeSignup");
+                    }}
+                  >
                     Join as Employee
                   </button>
                 </div>
               </form>
             )}
 
-            {authMode === "forgotPassword" && <form className="auth-form" onSubmit={(e) => { e.preventDefault(); setErrorMessage(null); setResetNotice(null); requestResetMutation.mutate({ email: email.trim() }); }}>
-              <p>Enter the email address on your account and we’ll send you a reset link.</p>
-              <div className="form-field"><label htmlFor="reset-email">Work Email</label><input id="reset-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></div>
-              <button className="btn-auth-submit" type="submit" disabled={requestResetMutation.isPending}>{requestResetMutation.isPending ? <><Loader2 size={16} className="spin" />Sending...</> : "Send reset link"}</button>
-              <div className="auth-switch-note"><button type="button" onClick={() => { setAuthMode("login"); setErrorMessage(null); setResetNotice(null); }}>Back to sign in</button></div>
-            </form>}
+            {authMode === "forgotPassword" && (
+              <form
+                className="auth-form"
+                onSubmit={e => {
+                  e.preventDefault();
+                  setErrorMessage(null);
+                  setResetNotice(null);
+                  requestResetMutation.mutate({ email: email.trim() });
+                }}
+              >
+                <p>
+                  Enter the email address on your account and we’ll send you a
+                  reset link.
+                </p>
+                <div className="form-field">
+                  <label htmlFor="reset-email">Work Email</label>
+                  <input
+                    id="reset-email"
+                    type="email"
+                    value={email}
+                    onChange={e => setEmail(e.target.value)}
+                    autoComplete="email"
+                    required
+                  />
+                </div>
+                <button
+                  className="btn-auth-submit"
+                  type="submit"
+                  disabled={requestResetMutation.isPending}
+                >
+                  {requestResetMutation.isPending ? (
+                    <>
+                      <Loader2 size={16} className="spin" />
+                      Sending...
+                    </>
+                  ) : (
+                    "Send reset link"
+                  )}
+                </button>
+                <div className="auth-switch-note">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode("login");
+                      setErrorMessage(null);
+                      setResetNotice(null);
+                    }}
+                  >
+                    Back to sign in
+                  </button>
+                </div>
+              </form>
+            )}
 
-            {authMode === "resetPassword" && <form className="auth-form" onSubmit={(e) => { e.preventDefault(); setErrorMessage(null); resetPasswordMutation.mutate({ token: resetToken, password: newPassword }); }}>
-              <p>Your new password must be at least 8 characters.</p>
-              <div className="form-field"><label htmlFor="new-password">New Password</label><input id="new-password" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" minLength={8} maxLength={128} required /></div>
-              <button className="btn-auth-submit" type="submit" disabled={resetPasswordMutation.isPending}>{resetPasswordMutation.isPending ? <><Loader2 size={16} className="spin" />Updating...</> : "Update password"}</button>
-              <div className="auth-switch-note"><button type="button" onClick={() => { setAuthMode("forgotPassword"); setErrorMessage(null); }}>Request a new link</button></div>
-            </form>}
+            {authMode === "resetPassword" && (
+              <form
+                className="auth-form"
+                onSubmit={e => {
+                  e.preventDefault();
+                  setErrorMessage(null);
+                  resetPasswordMutation.mutate({
+                    token: resetToken,
+                    password: newPassword,
+                  });
+                }}
+              >
+                <p>Your new password must be at least 8 characters.</p>
+                <div className="form-field">
+                  <label htmlFor="new-password">New Password</label>
+                  <input
+                    id="new-password"
+                    type="password"
+                    value={newPassword}
+                    onChange={e => setNewPassword(e.target.value)}
+                    autoComplete="new-password"
+                    minLength={8}
+                    maxLength={128}
+                    required
+                  />
+                </div>
+                <button
+                  className="btn-auth-submit"
+                  type="submit"
+                  disabled={resetPasswordMutation.isPending}
+                >
+                  {resetPasswordMutation.isPending ? (
+                    <>
+                      <Loader2 size={16} className="spin" />
+                      Updating...
+                    </>
+                  ) : (
+                    "Update password"
+                  )}
+                </button>
+                <div className="auth-switch-note">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode("forgotPassword");
+                      setErrorMessage(null);
+                    }}
+                  >
+                    Request a new link
+                  </button>
+                </div>
+              </form>
+            )}
 
-            {authMode === "verifyResetCode" && <form className="auth-form" onSubmit={(e) => { e.preventDefault(); setErrorMessage(null); resetPasswordMutation.mutate({ code: resetCode, password: newPassword }); }}>
-              <p>Enter the six-digit code printed in the backend terminal, then choose a new password. The code expires in 15 minutes.</p>
-              <div className="form-field"><label htmlFor="reset-code">One-time code</label><input id="reset-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={resetCode} onChange={(e) => setResetCode(e.target.value.replace(/\D/g, "").slice(0, 6))} required /></div>
-              <div className="form-field"><label htmlFor="otp-new-password">New Password</label><input id="otp-new-password" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" minLength={8} maxLength={128} required /></div>
-              <button className="btn-auth-submit" type="submit" disabled={resetPasswordMutation.isPending}>{resetPasswordMutation.isPending ? <><Loader2 size={16} className="spin" />Updating...</> : "Update password"}</button>
-              <div className="auth-switch-note"><button type="button" onClick={() => { setAuthMode("forgotPassword"); setErrorMessage(null); setResetNotice(null); }}>Request a new code</button></div>
-            </form>}
+            {authMode === "verifyResetCode" && (
+              <form
+                className="auth-form"
+                onSubmit={e => {
+                  e.preventDefault();
+                  setErrorMessage(null);
+                  resetPasswordMutation.mutate({
+                    code: resetCode,
+                    password: newPassword,
+                  });
+                }}
+              >
+                <p>
+                  Enter the six-digit code printed in the backend terminal, then
+                  choose a new password. The code expires in 15 minutes.
+                </p>
+                <div className="form-field">
+                  <label htmlFor="reset-code">One-time code</label>
+                  <input
+                    id="reset-code"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    pattern="[0-9]{6}"
+                    maxLength={6}
+                    value={resetCode}
+                    onChange={e =>
+                      setResetCode(
+                        e.target.value.replace(/\D/g, "").slice(0, 6)
+                      )
+                    }
+                    required
+                  />
+                </div>
+                <div className="form-field">
+                  <label htmlFor="otp-new-password">New Password</label>
+                  <input
+                    id="otp-new-password"
+                    type="password"
+                    value={newPassword}
+                    onChange={e => setNewPassword(e.target.value)}
+                    autoComplete="new-password"
+                    minLength={8}
+                    maxLength={128}
+                    required
+                  />
+                </div>
+                <button
+                  className="btn-auth-submit"
+                  type="submit"
+                  disabled={resetPasswordMutation.isPending}
+                >
+                  {resetPasswordMutation.isPending ? (
+                    <>
+                      <Loader2 size={16} className="spin" />
+                      Updating...
+                    </>
+                  ) : (
+                    "Update password"
+                  )}
+                </button>
+                <div className="auth-switch-note">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode("forgotPassword");
+                      setErrorMessage(null);
+                      setResetNotice(null);
+                    }}
+                  >
+                    Request a new code
+                  </button>
+                </div>
+              </form>
+            )}
 
             {/* REGISTER ORGANIZATION FORM */}
             {authMode === "registerOrg" && (
@@ -886,9 +1783,14 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                   <input
                     type="text"
                     value={orgName}
-                    onChange={(e) => {
+                    onChange={e => {
                       setOrgName(e.target.value);
-                      setOrgSlug(e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""));
+                      setOrgSlug(
+                        e.target.value
+                          .toLowerCase()
+                          .replace(/[^a-z0-9]+/g, "-")
+                          .replace(/^-+|-+$/g, "")
+                      );
                     }}
                     placeholder="e.g. Acme Advisory Corp"
                     required
@@ -901,7 +1803,11 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                   <input
                     type="text"
                     value={orgSlug}
-                    onChange={(e) => setOrgSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, ""))}
+                    onChange={e =>
+                      setOrgSlug(
+                        e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, "")
+                      )
+                    }
                     placeholder="acme-advisory-corp"
                     required
                     disabled={registerOrgMutation.isPending}
@@ -913,7 +1819,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                   <input
                     type="text"
                     value={adminName}
-                    onChange={(e) => setAdminName(e.target.value)}
+                    onChange={e => setAdminName(e.target.value)}
                     placeholder="Alice Administrator"
                     required
                     disabled={registerOrgMutation.isPending}
@@ -925,7 +1831,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                   <input
                     type="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={e => setEmail(e.target.value)}
                     placeholder="alice@acme.com"
                     required
                     disabled={registerOrgMutation.isPending}
@@ -937,7 +1843,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                   <input
                     type="password"
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={e => setPassword(e.target.value)}
                     placeholder="••••••••••••"
                     required
                     minLength={8}
@@ -945,7 +1851,11 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                   />
                 </div>
 
-                <button type="submit" className="btn-auth-submit" disabled={registerOrgMutation.isPending}>
+                <button
+                  type="submit"
+                  className="btn-auth-submit"
+                  disabled={registerOrgMutation.isPending}
+                >
                   {registerOrgMutation.isPending ? (
                     <>
                       <Loader2 size={16} className="spin" />
@@ -961,7 +1871,13 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
 
                 <div className="auth-switch-note">
                   <span>Already have an account?</span>
-                  <button type="button" onClick={() => { setErrorMessage(null); setAuthMode("login"); }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErrorMessage(null);
+                      setAuthMode("login");
+                    }}
+                  >
                     Sign In
                   </button>
                 </div>
@@ -976,7 +1892,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                   <input
                     type="text"
                     value={employeeName}
-                    onChange={(e) => setEmployeeName(e.target.value)}
+                    onChange={e => setEmployeeName(e.target.value)}
                     placeholder="Edward Employee"
                     required
                     disabled={employeeSignupMutation.isPending}
@@ -988,7 +1904,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                   <input
                     type="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={e => setEmail(e.target.value)}
                     placeholder="edward@company.com"
                     required
                     disabled={employeeSignupMutation.isPending}
@@ -1000,7 +1916,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                   <input
                     type="password"
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={e => setPassword(e.target.value)}
                     placeholder="••••••••••••"
                     required
                     minLength={8}
@@ -1014,38 +1930,122 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                   <input
                     type="text"
                     value={searchOrgQuery}
-                    onChange={(e) => setSearchOrgQuery(e.target.value)}
+                    onChange={e => setSearchOrgQuery(e.target.value)}
                     placeholder="Search organization name..."
                     disabled={employeeSignupMutation.isPending}
                   />
 
                   {searchOrgs.length > 0 && !selectedOrg && (
-                    <div style={{ marginTop: "6px", background: "#FFFFFF", border: "1px solid #CBD5E1", borderRadius: "10px", boxShadow: "0 10px 25px -5px rgba(15, 23, 42, 0.1)", overflow: "hidden" }}>
-                      {searchOrgs.map((org) => (
+                    <div
+                      style={{
+                        marginTop: "6px",
+                        background: "#FFFFFF",
+                        border: "1px solid #CBD5E1",
+                        borderRadius: "10px",
+                        boxShadow: "0 10px 25px -5px rgba(15, 23, 42, 0.1)",
+                        overflow: "hidden",
+                      }}
+                    >
+                      {searchOrgs.map(org => (
                         <div
                           key={org.id}
                           onClick={() => setSelectedOrg(org)}
-                          style={{ padding: "10px 14px", display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer", borderBottom: "1px solid #F1F5F9", transition: "background 0.15s ease" }}
-                          onMouseEnter={(e) => (e.currentTarget.style.background = "#F8FAFC")}
-                          onMouseLeave={(e) => (e.currentTarget.style.background = "#FFFFFF")}
+                          style={{
+                            padding: "10px 14px",
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            cursor: "pointer",
+                            borderBottom: "1px solid #F1F5F9",
+                            transition: "background 0.15s ease",
+                          }}
+                          onMouseEnter={e =>
+                            (e.currentTarget.style.background = "#F8FAFC")
+                          }
+                          onMouseLeave={e =>
+                            (e.currentTarget.style.background = "#FFFFFF")
+                          }
                         >
                           <div>
-                            <strong style={{ fontSize: "14px", color: "#0F172A", display: "block" }}>{org.name}</strong>
-                            <span style={{ fontSize: "12px", color: "#64748B" }}>{org.slug}</span>
+                            <strong
+                              style={{
+                                fontSize: "14px",
+                                color: "#0F172A",
+                                display: "block",
+                              }}
+                            >
+                              {org.name}
+                            </strong>
+                            <span
+                              style={{ fontSize: "12px", color: "#64748B" }}
+                            >
+                              {org.slug}
+                            </span>
                           </div>
-                          <span style={{ fontSize: "12px", color: "#2563EB", fontWeight: 700, padding: "3px 8px", borderRadius: "6px", background: "#EFF6FF" }}>Select</span>
+                          <span
+                            style={{
+                              fontSize: "12px",
+                              color: "#2563EB",
+                              fontWeight: 700,
+                              padding: "3px 8px",
+                              borderRadius: "6px",
+                              background: "#EFF6FF",
+                            }}
+                          >
+                            Select
+                          </span>
                         </div>
                       ))}
                     </div>
                   )}
 
                   {selectedOrg && (
-                    <div style={{ marginTop: "8px", padding: "10px 14px", borderRadius: "8px", background: "#EFF6FF", border: "1px solid #BFDBFE", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <div
+                      style={{
+                        marginTop: "8px",
+                        padding: "10px 14px",
+                        borderRadius: "8px",
+                        background: "#EFF6FF",
+                        border: "1px solid #BFDBFE",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                      }}
+                    >
                       <div>
-                        <span style={{ fontSize: "12px", color: "#1D4ED8", fontWeight: 700 }}>Selected: {selectedOrg.name}</span>
-                        <small style={{ display: "block", color: "#3B82F6", fontSize: "11px" }}>{selectedOrg.slug}</small>
+                        <span
+                          style={{
+                            fontSize: "12px",
+                            color: "#1D4ED8",
+                            fontWeight: 700,
+                          }}
+                        >
+                          Selected: {selectedOrg.name}
+                        </span>
+                        <small
+                          style={{
+                            display: "block",
+                            color: "#3B82F6",
+                            fontSize: "11px",
+                          }}
+                        >
+                          {selectedOrg.slug}
+                        </small>
                       </div>
-                      <button type="button" onClick={() => setSelectedOrg(null)} style={{ background: "#FFFFFF", border: "1px solid #BFDBFE", borderRadius: "6px", color: "#64748B", cursor: "pointer", fontSize: "11px", fontWeight: 600, padding: "4px 8px" }}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOrg(null)}
+                        style={{
+                          background: "#FFFFFF",
+                          border: "1px solid #BFDBFE",
+                          borderRadius: "6px",
+                          color: "#64748B",
+                          cursor: "pointer",
+                          fontSize: "11px",
+                          fontWeight: 600,
+                          padding: "4px 8px",
+                        }}
+                      >
                         Change
                       </button>
                     </div>
@@ -1057,8 +2057,20 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                     <label>Requested Role</label>
                     <select
                       value={requestedRole}
-                      onChange={(e) => setRequestedRole(e.target.value as "consultant" | "manager" | "finance")}
-                      style={{ width: "100%", padding: "11px 14px", background: "#F8FAFC", color: "#0F172A", border: "1px solid #CBD5E1", borderRadius: "8px", fontSize: "14px" }}
+                      onChange={e =>
+                        setRequestedRole(
+                          e.target.value as "consultant" | "manager" | "finance"
+                        )
+                      }
+                      style={{
+                        width: "100%",
+                        padding: "11px 14px",
+                        background: "#F8FAFC",
+                        color: "#0F172A",
+                        border: "1px solid #CBD5E1",
+                        borderRadius: "8px",
+                        fontSize: "14px",
+                      }}
                     >
                       <option value="consultant">Consultant</option>
                       <option value="manager">Manager</option>
@@ -1067,7 +2079,11 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                   </div>
                 )}
 
-                <button type="submit" className="btn-auth-submit" disabled={employeeSignupMutation.isPending}>
+                <button
+                  type="submit"
+                  className="btn-auth-submit"
+                  disabled={employeeSignupMutation.isPending}
+                >
                   {employeeSignupMutation.isPending ? (
                     <>
                       <Loader2 size={16} className="spin" />
@@ -1083,7 +2099,13 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
 
                 <div className="auth-switch-note">
                   <span>Already registered?</span>
-                  <button type="button" onClick={() => { setErrorMessage(null); setAuthMode("login"); }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErrorMessage(null);
+                      setAuthMode("login");
+                    }}
+                  >
                     Sign In
                   </button>
                 </div>
@@ -1099,7 +2121,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                     id="admin-name"
                     type="text"
                     value={adminName}
-                    onChange={(e) => setAdminName(e.target.value)}
+                    onChange={e => setAdminName(e.target.value)}
                     placeholder="Lead Administrator"
                     required
                     disabled={setupAdminMutation.isPending}
@@ -1112,7 +2134,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                     id="admin-email"
                     type="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={e => setEmail(e.target.value)}
                     placeholder="admin@company.com"
                     autoComplete="email"
                     required
@@ -1126,7 +2148,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                     id="admin-password"
                     type="password"
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={e => setPassword(e.target.value)}
                     placeholder="••••••••••••"
                     required
                     minLength={8}
@@ -1134,7 +2156,11 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                   />
                 </div>
 
-                <button type="submit" className="btn-auth-submit" disabled={setupAdminMutation.isPending}>
+                <button
+                  type="submit"
+                  className="btn-auth-submit"
+                  disabled={setupAdminMutation.isPending}
+                >
                   {setupAdminMutation.isPending ? (
                     <>
                       <Loader2 size={16} className="spin" />

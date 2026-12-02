@@ -39,10 +39,14 @@ const TEST_FINANCE: User = {
 };
 
 const createCaller = (user: User | null) =>
-  appRouter.createCaller({ user, req: {} as any, res: { clearCookie: () => {} } as any });
+  appRouter.createCaller({
+    user,
+    req: {} as any,
+    res: { clearCookie: () => {} } as any,
+  });
 
 describe("Timesheet Calculations & Approval Workflows", () => {
-  describe("Task 2: Capacity & Utilization Calculations", () => {
+  describe("Capacity & Utilization Calculations", () => {
     it("handles zero and negative available capacity safely without throwing", () => {
       expect(utilizationFormula(40, 0)).toBeNull();
       expect(utilizationFormula(40, -10)).toBeNull();
@@ -83,7 +87,10 @@ describe("Timesheet Calculations & Approval Workflows", () => {
 
       // Custom date range (2 weeks = 10 business days = 80 hours)
       expect(
-        calculatePeriodCapacity(40, "custom", { from: "2026-04-06", to: "2026-04-17" })
+        calculatePeriodCapacity(40, "custom", {
+          from: "2026-04-06",
+          to: "2026-04-17",
+        })
       ).toBe(80);
     });
 
@@ -99,7 +106,7 @@ describe("Timesheet Calculations & Approval Workflows", () => {
     });
   });
 
-  describe("Task 2: Revenue Integrity & Currency Segregation", () => {
+  describe("Revenue Integrity & Currency Segregation", () => {
     it("calculates estimated revenue using billing rate snapshot", () => {
       expect(calculateEstimatedBillableRevenue(32.5, 250)).toBe(8125);
     });
@@ -119,7 +126,8 @@ describe("Timesheet Calculations & Approval Workflows", () => {
 
       const revenueByCurrency: Record<string, number> = {};
       for (const e of entries) {
-        revenueByCurrency[e.currency] = (revenueByCurrency[e.currency] ?? 0) + e.rate * e.hours;
+        revenueByCurrency[e.currency] =
+          (revenueByCurrency[e.currency] ?? 0) + e.rate * e.hours;
       }
 
       expect(revenueByCurrency.USD).toBe(2000);
@@ -130,12 +138,11 @@ describe("Timesheet Calculations & Approval Workflows", () => {
     });
   });
 
-  describe("Task 4: End-to-End Time Entry Approval Lifecycle in MongoDB", () => {
+  describe("End-to-End Time Entry Approval Lifecycle in MongoDB", () => {
     it("executes complete lifecycle: Draft -> Submitted -> Approved -> Rejected -> Draft with audit history", async () => {
       const adminCaller = createCaller(TEST_ADMIN);
       const financeCaller = createCaller(TEST_FINANCE);
 
-      // 1. Create consultant, client, project
       const c = await adminCaller.consultants.create({
         employeeCode: `WF-C-${Date.now()}`,
         firstName: "Workflow",
@@ -164,7 +171,6 @@ describe("Timesheet Calculations & Approval Workflows", () => {
         billingCurrency: "USD",
       });
 
-      // 2. Create Draft entry (created by Admin)
       const entry = await adminCaller.timeEntries.create({
         consultantId: c.id,
         clientId: cl.id,
@@ -176,26 +182,32 @@ describe("Timesheet Calculations & Approval Workflows", () => {
       });
       expect(entry.status).toBe("Draft");
 
-      // 3. Submit entry (Draft -> Submitted)
       const submitted = await adminCaller.timeEntries.submit({ id: entry.id });
       expect(submitted.status).toBe("Submitted");
       expect(submitted.submittedAt).not.toBeNull();
 
-      // 4. Approve billable entry as Finance, avoiding self-approval because creator is Admin
-      const approved = await financeCaller.timeEntries.approve({ id: entry.id });
+      // Finance approves to avoid self-approval by the admin creator
+      const approved = await financeCaller.timeEntries.approve({
+        id: entry.id,
+      });
       expect(approved.status).toBe("Approved");
       expect(approved.reviewedAt).not.toBeNull();
 
-      // 5. Audit history must contain records for Submitted and Approved
-      const history = await adminCaller.timeEntries.approvalHistory({ id: entry.id });
+      const history = await adminCaller.timeEntries.approvalHistory({
+        id: entry.id,
+      });
       expect(history.length).toBeGreaterThanOrEqual(2);
-      expect(history.some((h) => h.newStatus === "Submitted")).toBe(true);
-      expect(history.some((h) => h.newStatus === "Approved")).toBe(true);
+      expect(history.some(h => h.newStatus === "Submitted")).toBe(true);
+      expect(history.some(h => h.newStatus === "Approved")).toBe(true);
 
       // Clean up test documents
       const db = await requireMongoDb();
-      await db.collection("timeEntries").deleteOne({ _id: new ObjectId(entry.id) });
-      await db.collection("timeEntryApprovalHistory").deleteMany({ timeEntryId: new ObjectId(entry.id) });
+      await db
+        .collection("timeEntries")
+        .deleteOne({ _id: new ObjectId(entry.id) });
+      await db
+        .collection("timeEntryApprovalHistory")
+        .deleteMany({ timeEntryId: new ObjectId(entry.id) });
       await db.collection("projects").deleteOne({ _id: new ObjectId(p.id) });
       await db.collection("clients").deleteOne({ _id: new ObjectId(cl.id) });
       await db.collection("consultants").deleteOne({ _id: new ObjectId(c.id) });

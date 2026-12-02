@@ -11,7 +11,7 @@ const payload = {
 };
 
 describe("backend financial response redaction", () => {
-  it.each(roles)("applies the financial permission to %s responses", (role) => {
+  it.each(roles)("applies the financial permission to %s responses", role => {
     const result = redactFinancialValues(payload, { role }, [
       "billingRate",
       "billingRateSnapshot",

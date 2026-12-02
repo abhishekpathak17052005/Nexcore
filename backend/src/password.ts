@@ -28,7 +28,11 @@ export function hashPassword(password: string): HashResult {
 /**
  * Verify a candidate password against an existing hash and salt in constant time.
  */
-export function verifyPassword(password: string, hash: string, salt: string): boolean {
+export function verifyPassword(
+  password: string,
+  hash: string,
+  salt: string
+): boolean {
   if (!password || !hash || !salt) return false;
   try {
     const keyBuffer = Buffer.from(hash, "hex");

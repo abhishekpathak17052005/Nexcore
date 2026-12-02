@@ -11,10 +11,18 @@ import {
   type ClientDocument,
   type ProjectDocument,
 } from "./mongo";
-import { assertNotSelfApproval, assertOrganizationScope, hasPermission } from "./authorization";
+import {
+  assertNotSelfApproval,
+  assertOrganizationScope,
+  hasPermission,
+} from "./authorization";
 import type { User } from "./types";
 import { createNotification } from "./db";
-import { idToString as id, orgScopeFilter as orgFilter, parseRecordId as recordId } from "./dbHelpers";
+import {
+  idToString as id,
+  orgScopeFilter as orgFilter,
+  parseRecordId as recordId,
+} from "./dbHelpers";
 
 export type { ExpenseCategory, ExpenseStatus };
 
@@ -77,7 +85,13 @@ export async function listExpenses(
 
   // Consultants can only see their own expenses unless privileged
   if (actor.role === "consultant") {
-    if (!actor.consultantId) return { items: [], total: 0, page: input.page, pageSize: input.pageSize };
+    if (!actor.consultantId)
+      return {
+        items: [],
+        total: 0,
+        page: input.page,
+        pageSize: input.pageSize,
+      };
     filter.consultantId = recordId(actor.consultantId);
   } else if (input.consultantId) {
     filter.consultantId = recordId(input.consultantId);
@@ -123,10 +137,17 @@ export async function getExpense(expenseId: string, actor: User) {
     ...orgFilter(actor),
   });
 
-  if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Expense not found." });
+  if (!row)
+    throw new TRPCError({ code: "NOT_FOUND", message: "Expense not found." });
 
-  if (actor.role === "consultant" && actor.consultantId !== id(row.consultantId)) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "You can only view your own expenses." });
+  if (
+    actor.role === "consultant" &&
+    actor.consultantId !== id(row.consultantId)
+  ) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "You can only view your own expenses.",
+    });
   }
 
   return toExpense(row);
@@ -134,25 +155,50 @@ export async function getExpense(expenseId: string, actor: User) {
 
 export async function createExpense(input: ExpenseInput, actor: User) {
   const db = await requireMongoDb();
-  const cId = actor.role === "consultant" && actor.consultantId ? actor.consultantId : input.consultantId;
-  if (!cId) throw new TRPCError({ code: "BAD_REQUEST", message: "A valid consultant is required." });
+  const cId =
+    actor.role === "consultant" && actor.consultantId
+      ? actor.consultantId
+      : input.consultantId;
+  if (!cId)
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "A valid consultant is required.",
+    });
 
-  if (!input.description.trim()) throw new TRPCError({ code: "BAD_REQUEST", message: "Description is required." });
-  if (input.amount <= 0) throw new TRPCError({ code: "BAD_REQUEST", message: "Amount must be greater than zero." });
+  if (!input.description.trim())
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Description is required.",
+    });
+  if (input.amount <= 0)
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Amount must be greater than zero.",
+    });
 
   // Validate client & project existence
   const [client, project] = await Promise.all([
-    collection<ClientDocument>(db, "clients").findOne({ _id: recordId(input.clientId), ...orgFilter(actor) }),
-    collection<ProjectDocument>(db, "projects").findOne({ _id: recordId(input.projectId), ...orgFilter(actor) }),
+    collection<ClientDocument>(db, "clients").findOne({
+      _id: recordId(input.clientId),
+      ...orgFilter(actor),
+    }),
+    collection<ProjectDocument>(db, "projects").findOne({
+      _id: recordId(input.projectId),
+      ...orgFilter(actor),
+    }),
   ]);
 
-  if (!client) throw new TRPCError({ code: "BAD_REQUEST", message: "Client not found." });
-  if (!project) throw new TRPCError({ code: "BAD_REQUEST", message: "Project not found." });
+  if (!client)
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Client not found." });
+  if (!project)
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Project not found." });
 
   const now = new Date();
   const doc: ExpenseDocument = {
     _id: new ObjectId(),
-    organizationId: actor.organizationId ? recordId(actor.organizationId) : null,
+    organizationId: actor.organizationId
+      ? recordId(actor.organizationId)
+      : null,
     consultantId: recordId(cId),
     clientId: recordId(input.clientId),
     projectId: recordId(input.projectId),
@@ -174,22 +220,41 @@ export async function createExpense(input: ExpenseInput, actor: User) {
     updatedAt: now,
   };
 
-  const result = await collection<ExpenseDocument>(db, "expenses").insertOne(doc);
+  const result = await collection<ExpenseDocument>(db, "expenses").insertOne(
+    doc
+  );
   return getExpense(id(result.insertedId), actor);
 }
 
-export async function updateExpense(expenseId: string, input: ExpenseInput, actor: User) {
+export async function updateExpense(
+  expenseId: string,
+  input: ExpenseInput,
+  actor: User
+) {
   const db = await requireMongoDb();
   const col = collection<ExpenseDocument>(db, "expenses");
-  const current = await col.findOne({ _id: recordId(expenseId), ...orgFilter(actor) });
+  const current = await col.findOne({
+    _id: recordId(expenseId),
+    ...orgFilter(actor),
+  });
 
-  if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Expense not found." });
+  if (!current)
+    throw new TRPCError({ code: "NOT_FOUND", message: "Expense not found." });
   if (current.status !== "Draft" && current.status !== "Rejected") {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "Only Draft or Rejected expenses can be modified." });
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Only Draft or Rejected expenses can be modified.",
+    });
   }
 
-  if (actor.role === "consultant" && actor.consultantId !== id(current.consultantId)) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "You can only update your own expenses." });
+  if (
+    actor.role === "consultant" &&
+    actor.consultantId !== id(current.consultantId)
+  ) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "You can only update your own expenses.",
+    });
   }
 
   await col.updateOne(
@@ -219,15 +284,28 @@ export async function updateExpense(expenseId: string, input: ExpenseInput, acto
 export async function submitExpense(expenseId: string, actor: User) {
   const db = await requireMongoDb();
   const col = collection<ExpenseDocument>(db, "expenses");
-  const current = await col.findOne({ _id: recordId(expenseId), ...orgFilter(actor) });
+  const current = await col.findOne({
+    _id: recordId(expenseId),
+    ...orgFilter(actor),
+  });
 
-  if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Expense not found." });
+  if (!current)
+    throw new TRPCError({ code: "NOT_FOUND", message: "Expense not found." });
   if (current.status !== "Draft" && current.status !== "Rejected") {
-    throw new TRPCError({ code: "BAD_REQUEST", message: `Cannot submit expense from status "${current.status}".` });
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `Cannot submit expense from status "${current.status}".`,
+    });
   }
 
-  if (actor.role === "consultant" && actor.consultantId !== id(current.consultantId)) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "You can only submit your own expenses." });
+  if (
+    actor.role === "consultant" &&
+    actor.consultantId !== id(current.consultantId)
+  ) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "You can only submit your own expenses.",
+    });
   }
 
   await col.updateOne(
@@ -246,16 +324,26 @@ export async function submitExpense(expenseId: string, actor: User) {
 
 export async function approveExpense(expenseId: string, actor: User) {
   if (!hasPermission(actor.role, "expenses.approve")) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "Only Finance or Manager roles can approve consultant expenses." });
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Only Finance or Manager roles can approve consultant expenses.",
+    });
   }
 
   const db = await requireMongoDb();
   const col = collection<ExpenseDocument>(db, "expenses");
-  const current = await col.findOne({ _id: recordId(expenseId), ...orgFilter(actor) });
+  const current = await col.findOne({
+    _id: recordId(expenseId),
+    ...orgFilter(actor),
+  });
 
-  if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Expense not found." });
+  if (!current)
+    throw new TRPCError({ code: "NOT_FOUND", message: "Expense not found." });
   if (current.status !== "Submitted") {
-    throw new TRPCError({ code: "BAD_REQUEST", message: `Expense in status "${current.status}" cannot be approved.` });
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `Expense in status "${current.status}" cannot be approved.`,
+    });
   }
 
   // Strict anti-self-approval enforcement
@@ -277,22 +365,39 @@ export async function approveExpense(expenseId: string, actor: User) {
   return getExpense(expenseId, actor);
 }
 
-export async function rejectExpense(expenseId: string, reason: string, actor: User) {
+export async function rejectExpense(
+  expenseId: string,
+  reason: string,
+  actor: User
+) {
   if (!hasPermission(actor.role, "expenses.approve")) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "Only Finance or Manager roles can reject consultant expenses." });
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Only Finance or Manager roles can reject consultant expenses.",
+    });
   }
 
   if (!reason.trim()) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "A rejection reason is required for compliance audit." });
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "A rejection reason is required for compliance audit.",
+    });
   }
 
   const db = await requireMongoDb();
   const col = collection<ExpenseDocument>(db, "expenses");
-  const current = await col.findOne({ _id: recordId(expenseId), ...orgFilter(actor) });
+  const current = await col.findOne({
+    _id: recordId(expenseId),
+    ...orgFilter(actor),
+  });
 
-  if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Expense not found." });
+  if (!current)
+    throw new TRPCError({ code: "NOT_FOUND", message: "Expense not found." });
   if (current.status !== "Submitted") {
-    throw new TRPCError({ code: "BAD_REQUEST", message: `Expense in status "${current.status}" cannot be rejected.` });
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `Expense in status "${current.status}" cannot be rejected.`,
+    });
   }
 
   assertNotSelfApproval(actor, id(current.consultantId));
@@ -317,15 +422,28 @@ export async function rejectExpense(expenseId: string, reason: string, actor: Us
 export async function deleteExpense(expenseId: string, actor: User) {
   const db = await requireMongoDb();
   const col = collection<ExpenseDocument>(db, "expenses");
-  const current = await col.findOne({ _id: recordId(expenseId), ...orgFilter(actor) });
+  const current = await col.findOne({
+    _id: recordId(expenseId),
+    ...orgFilter(actor),
+  });
 
-  if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Expense not found." });
+  if (!current)
+    throw new TRPCError({ code: "NOT_FOUND", message: "Expense not found." });
   if (current.status !== "Draft" && current.status !== "Rejected") {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "Only Draft or Rejected expenses can be deleted." });
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Only Draft or Rejected expenses can be deleted.",
+    });
   }
 
-  if (actor.role === "consultant" && actor.consultantId !== id(current.consultantId)) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "You can only delete your own expenses." });
+  if (
+    actor.role === "consultant" &&
+    actor.consultantId !== id(current.consultantId)
+  ) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "You can only delete your own expenses.",
+    });
   }
 
   await col.deleteOne({ _id: current._id });
@@ -339,7 +457,9 @@ export async function getExpenseMetrics(actor: User) {
     filter.consultantId = recordId(actor.consultantId);
   }
 
-  const expenses = await collection<ExpenseDocument>(db, "expenses").find(filter).toArray();
+  const expenses = await collection<ExpenseDocument>(db, "expenses")
+    .find(filter)
+    .toArray();
 
   let pendingReview = 0;
   let approvedTotal = 0;

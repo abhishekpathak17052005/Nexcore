@@ -6,7 +6,7 @@ export const systemRouter = router({
     .input(
       z.object({
         timestamp: z.number().min(0, "timestamp cannot be negative"),
-      }),
+      })
     )
     .query(() => ({
       ok: true,

@@ -27,8 +27,14 @@ export function OnboardingPage() {
   // Join Form State
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
-  const [selectedOrg, setSelectedOrg] = useState<{ id: string; name: string; slug: string } | null>(null);
-  const [requestedRole, setRequestedRole] = useState<"consultant" | "manager" | "finance">("consultant");
+  const [selectedOrg, setSelectedOrg] = useState<{
+    id: string;
+    name: string;
+    slug: string;
+  } | null>(null);
+  const [requestedRole, setRequestedRole] = useState<
+    "consultant" | "manager" | "finance"
+  >("consultant");
 
   // Create Form State
   const [createName, setCreateName] = useState("");
@@ -57,10 +63,11 @@ export function OnboardingPage() {
   };
 
   // Safe discovery query
-  const { data: searchResults = [], isLoading: searchLoading } = trpc.organizations.search.useQuery(
-    { query: debouncedQuery, limit: 10 },
-    { enabled: activeTab === "join" }
-  );
+  const { data: searchResults = [], isLoading: searchLoading } =
+    trpc.organizations.search.useQuery(
+      { query: debouncedQuery, limit: 10 },
+      { enabled: activeTab === "join" }
+    );
 
   // Submit Join Request Mutation
   const joinMutation = trpc.joinRequests.submit.useMutation({
@@ -69,19 +76,21 @@ export function OnboardingPage() {
       if (refresh) await refresh();
       setLocation("/");
     },
-    onError: (err) => {
+    onError: err => {
       toast.error(err.message || "Failed to submit join request.");
     },
   });
 
   // Create Organization Mutation
   const createOrgMutation = trpc.organizations.create.useMutation({
-    onSuccess: async (org) => {
-      toast.success(`Organization "${org.name}" established! You are now the Organization Admin.`);
+    onSuccess: async org => {
+      toast.success(
+        `Organization "${org.name}" established! You are now the Organization Admin.`
+      );
       if (refresh) await refresh();
       setLocation("/");
     },
-    onError: (err) => {
+    onError: err => {
       toast.error(err.message || "Failed to create organization.");
     },
   });
@@ -121,7 +130,10 @@ export function OnboardingPage() {
   };
 
   return (
-    <div className="landing-container onboarding-page" style={{ minHeight: "100vh", padding: "40px 20px" }}>
+    <div
+      className="landing-container onboarding-page"
+      style={{ minHeight: "100vh", padding: "40px 20px" }}
+    >
       {/* Top Header */}
       <header
         style={{
@@ -150,8 +162,25 @@ export function OnboardingPage() {
             N
           </div>
           <div>
-            <h1 style={{ fontSize: "19px", fontWeight: 850, color: "#0F172A", margin: 0 }}>NEXCORE</h1>
-            <span style={{ fontSize: "11px", color: "#64748B", textTransform: "uppercase", letterSpacing: "0.05em", fontWeight: 650 }}>
+            <h1
+              style={{
+                fontSize: "19px",
+                fontWeight: 850,
+                color: "#0F172A",
+                margin: 0,
+              }}
+            >
+              NEXCORE
+            </h1>
+            <span
+              style={{
+                fontSize: "11px",
+                color: "#64748B",
+                textTransform: "uppercase",
+                letterSpacing: "0.05em",
+                fontWeight: 650,
+              }}
+            >
               Organization Onboarding & Discovery
             </span>
           </div>
@@ -187,7 +216,8 @@ export function OnboardingPage() {
             background: "#FFFFFF",
             borderRadius: "20px",
             border: "1px solid #E2E8F0",
-            boxShadow: "0 20px 45px -10px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.04)",
+            boxShadow:
+              "0 20px 45px -10px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.04)",
             padding: "38px",
           }}
         >
@@ -210,11 +240,28 @@ export function OnboardingPage() {
             >
               Step 2 of 2: Organization Workspace
             </span>
-            <h2 style={{ fontSize: "28px", fontWeight: 850, color: "#0F172A", marginBottom: "8px" }}>
+            <h2
+              style={{
+                fontSize: "28px",
+                fontWeight: 850,
+                color: "#0F172A",
+                marginBottom: "8px",
+              }}
+            >
               Welcome, {user?.name || "Team Member"}
             </h2>
-            <p style={{ color: "#475569", fontSize: "15px", maxWidth: "560px", margin: "0 auto", lineHeight: "1.6" }}>
-              To access consultant timesheets, capacity metrics, and revenue analytics, please select an existing organization to join or establish a new one.
+            <p
+              style={{
+                color: "#475569",
+                fontSize: "15px",
+                maxWidth: "560px",
+                margin: "0 auto",
+                lineHeight: "1.6",
+              }}
+            >
+              To access consultant timesheets, capacity metrics, and revenue
+              analytics, please select an existing organization to join or
+              establish a new one.
             </p>
           </div>
 
@@ -240,7 +287,10 @@ export function OnboardingPage() {
                 border: "none",
                 background: activeTab === "join" ? "#FFFFFF" : "transparent",
                 color: activeTab === "join" ? "#047857" : "#64748B",
-                boxShadow: activeTab === "join" ? "0 2px 6px rgba(15, 23, 42, 0.08)" : "none",
+                boxShadow:
+                  activeTab === "join"
+                    ? "0 2px 6px rgba(15, 23, 42, 0.08)"
+                    : "none",
                 fontWeight: 700,
                 fontSize: "14px",
                 cursor: "pointer",
@@ -265,7 +315,10 @@ export function OnboardingPage() {
                 border: "none",
                 background: activeTab === "create" ? "#FFFFFF" : "transparent",
                 color: activeTab === "create" ? "#047857" : "#64748B",
-                boxShadow: activeTab === "create" ? "0 2px 6px rgba(15, 23, 42, 0.08)" : "none",
+                boxShadow:
+                  activeTab === "create"
+                    ? "0 2px 6px rgba(15, 23, 42, 0.08)"
+                    : "none",
                 fontWeight: 700,
                 fontSize: "14px",
                 cursor: "pointer",
@@ -287,18 +340,32 @@ export function OnboardingPage() {
               <form onSubmit={handleJoinSubmit}>
                 {/* Search Input */}
                 <div style={{ marginBottom: "22px" }}>
-                  <label style={{ display: "block", fontSize: "13px", fontWeight: 700, color: "#334155", marginBottom: "8px" }}>
+                  <label
+                    style={{
+                      display: "block",
+                      fontSize: "13px",
+                      fontWeight: 700,
+                      color: "#334155",
+                      marginBottom: "8px",
+                    }}
+                  >
                     Search for your company or organization
                   </label>
                   <div style={{ position: "relative" }}>
                     <Search
                       size={18}
-                      style={{ position: "absolute", left: "14px", top: "50%", transform: "translateY(-50%)", color: "#64748B" }}
+                      style={{
+                        position: "absolute",
+                        left: "14px",
+                        top: "50%",
+                        transform: "translateY(-50%)",
+                        color: "#64748B",
+                      }}
                     />
                     <input
                       type="text"
                       value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
+                      onChange={e => setSearchQuery(e.target.value)}
                       placeholder="Type organization name or identifier (e.g. Nexcore, Acme)..."
                       style={{
                         paddingLeft: "42px",
@@ -318,12 +385,27 @@ export function OnboardingPage() {
                       <Loader2
                         size={16}
                         className="spin"
-                        style={{ position: "absolute", right: "14px", top: "50%", transform: "translateY(-50%)", color: "#047857" }}
+                        style={{
+                          position: "absolute",
+                          right: "14px",
+                          top: "50%",
+                          transform: "translateY(-50%)",
+                          color: "#047857",
+                        }}
                       />
                     )}
                   </div>
-                  <span style={{ fontSize: "12px", color: "#64748B", marginTop: "6px", display: "block" }}>
-                    Safe discovery: search verifies publicly registered companies without exposing private employee lists or internal financials.
+                  <span
+                    style={{
+                      fontSize: "12px",
+                      color: "#64748B",
+                      marginTop: "6px",
+                      display: "block",
+                    }}
+                  >
+                    Safe discovery: search verifies publicly registered
+                    companies without exposing private employee lists or
+                    internal financials.
                   </span>
                 </div>
 
@@ -339,10 +421,20 @@ export function OnboardingPage() {
                       marginBottom: "22px",
                     }}
                   >
-                    <div style={{ padding: "10px 14px", background: "#F8FAFC", fontSize: "11px", fontWeight: 700, color: "#64748B", textTransform: "uppercase", borderBottom: "1px solid #E2E8F0" }}>
+                    <div
+                      style={{
+                        padding: "10px 14px",
+                        background: "#F8FAFC",
+                        fontSize: "11px",
+                        fontWeight: 700,
+                        color: "#64748B",
+                        textTransform: "uppercase",
+                        borderBottom: "1px solid #E2E8F0",
+                      }}
+                    >
                       Discovered Organizations ({searchResults.length})
                     </div>
-                    {searchResults.map((org) => (
+                    {searchResults.map(org => (
                       <div
                         key={org.id}
                         onClick={() => setSelectedOrg(org)}
@@ -355,16 +447,48 @@ export function OnboardingPage() {
                           borderBottom: "1px solid #F1F5F9",
                           transition: "background 0.15s",
                         }}
-                        onMouseEnter={(e) => (e.currentTarget.style.background = "#F8FAFC")}
-                        onMouseLeave={(e) => (e.currentTarget.style.background = "#FFFFFF")}
+                        onMouseEnter={e =>
+                          (e.currentTarget.style.background = "#F8FAFC")
+                        }
+                        onMouseLeave={e =>
+                          (e.currentTarget.style.background = "#FFFFFF")
+                        }
                       >
-                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                          <div style={{ width: "32px", height: "32px", borderRadius: "8px", background: "#ECFDF5", color: "#047857", display: "grid", placeItems: "center" }}>
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "10px",
+                          }}
+                        >
+                          <div
+                            style={{
+                              width: "32px",
+                              height: "32px",
+                              borderRadius: "8px",
+                              background: "#ECFDF5",
+                              color: "#047857",
+                              display: "grid",
+                              placeItems: "center",
+                            }}
+                          >
                             <Building2 size={16} />
                           </div>
                           <div>
-                            <strong style={{ display: "block", color: "#0F172A", fontSize: "14px" }}>{org.name}</strong>
-                            <span style={{ color: "#64748B", fontSize: "12px" }}>slug: {org.slug}</span>
+                            <strong
+                              style={{
+                                display: "block",
+                                color: "#0F172A",
+                                fontSize: "14px",
+                              }}
+                            >
+                              {org.name}
+                            </strong>
+                            <span
+                              style={{ color: "#64748B", fontSize: "12px" }}
+                            >
+                              slug: {org.slug}
+                            </span>
                           </div>
                         </div>
                         <span
@@ -398,18 +522,50 @@ export function OnboardingPage() {
                       justifyContent: "space-between",
                     }}
                   >
-                    <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                      <div style={{ width: "38px", height: "38px", borderRadius: "10px", background: "#D1FAE5", display: "grid", placeItems: "center", color: "#065F46" }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "12px",
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: "38px",
+                          height: "38px",
+                          borderRadius: "10px",
+                          background: "#D1FAE5",
+                          display: "grid",
+                          placeItems: "center",
+                          color: "#065F46",
+                        }}
+                      >
                         <Building2 size={20} />
                       </div>
                       <div>
-                        <span style={{ fontSize: "11px", color: "#047857", fontWeight: 700, textTransform: "uppercase" }}>
+                        <span
+                          style={{
+                            fontSize: "11px",
+                            color: "#047857",
+                            fontWeight: 700,
+                            textTransform: "uppercase",
+                          }}
+                        >
                           Selected Organization
                         </span>
-                        <h4 style={{ color: "#0F172A", fontSize: "16px", fontWeight: 800, margin: 0 }}>
+                        <h4
+                          style={{
+                            color: "#0F172A",
+                            fontSize: "16px",
+                            fontWeight: 800,
+                            margin: 0,
+                          }}
+                        >
                           {selectedOrg.name}
                         </h4>
-                        <span style={{ fontSize: "12px", color: "#64748B" }}>Identifier: {selectedOrg.slug}</span>
+                        <span style={{ fontSize: "12px", color: "#64748B" }}>
+                          Identifier: {selectedOrg.slug}
+                        </span>
                       </div>
                     </div>
                     <button
@@ -433,12 +589,24 @@ export function OnboardingPage() {
 
                 {/* Requested Role Selector */}
                 <div style={{ marginBottom: "24px" }}>
-                  <label style={{ display: "block", fontSize: "13px", fontWeight: 700, color: "#334155", marginBottom: "8px" }}>
+                  <label
+                    style={{
+                      display: "block",
+                      fontSize: "13px",
+                      fontWeight: 700,
+                      color: "#334155",
+                      marginBottom: "8px",
+                    }}
+                  >
                     Requested Role in Organization
                   </label>
                   <select
                     value={requestedRole}
-                    onChange={(e) => setRequestedRole(e.target.value as "consultant" | "manager" | "finance")}
+                    onChange={e =>
+                      setRequestedRole(
+                        e.target.value as "consultant" | "manager" | "finance"
+                      )
+                    }
                     style={{
                       width: "100%",
                       padding: "12px 14px",
@@ -450,12 +618,29 @@ export function OnboardingPage() {
                       cursor: "pointer",
                     }}
                   >
-                    <option value="consultant">Consultant — Track billable hours and review assigned projects</option>
-                    <option value="manager">Manager — Manage consultants, approve expenses, and monitor capacity</option>
-                    <option value="finance">Finance — Approve billable timesheets, review financial analytics, and manage retainers</option>
+                    <option value="consultant">
+                      Consultant — Track billable hours and review assigned
+                      projects
+                    </option>
+                    <option value="manager">
+                      Manager — Manage consultants, approve expenses, and
+                      monitor capacity
+                    </option>
+                    <option value="finance">
+                      Finance — Approve billable timesheets, review financial
+                      analytics, and manage retainers
+                    </option>
                   </select>
-                  <span style={{ fontSize: "12px", color: "#64748B", marginTop: "6px", display: "block" }}>
-                    Your organization administrator will review and authorize your final role assignment.
+                  <span
+                    style={{
+                      fontSize: "12px",
+                      color: "#64748B",
+                      marginTop: "6px",
+                      display: "block",
+                    }}
+                  >
+                    Your organization administrator will review and authorize
+                    your final role assignment.
                   </span>
                 </div>
 
@@ -483,7 +668,10 @@ export function OnboardingPage() {
                   ) : (
                     <>
                       <CheckCircle2 size={16} />
-                      <span>Request to Join {selectedOrg ? selectedOrg.name : "Organization"}</span>
+                      <span>
+                        Request to Join{" "}
+                        {selectedOrg ? selectedOrg.name : "Organization"}
+                      </span>
                     </>
                   )}
                 </button>
@@ -496,13 +684,21 @@ export function OnboardingPage() {
             <div style={{ maxWidth: "600px", margin: "0 auto" }}>
               <form onSubmit={handleCreateSubmit}>
                 <div style={{ marginBottom: "20px" }}>
-                  <label style={{ display: "block", fontSize: "13px", fontWeight: 700, color: "#334155", marginBottom: "8px" }}>
+                  <label
+                    style={{
+                      display: "block",
+                      fontSize: "13px",
+                      fontWeight: 700,
+                      color: "#334155",
+                      marginBottom: "8px",
+                    }}
+                  >
                     Company / Organization Name
                   </label>
                   <input
                     type="text"
                     value={createName}
-                    onChange={(e) => handleNameChange(e.target.value)}
+                    onChange={e => handleNameChange(e.target.value)}
                     placeholder="e.g. Apex Strategic Advisory, Nexcore Partners"
                     style={{
                       width: "100%",
@@ -518,20 +714,38 @@ export function OnboardingPage() {
                 </div>
 
                 <div style={{ marginBottom: "20px" }}>
-                  <label style={{ display: "block", fontSize: "13px", fontWeight: 700, color: "#334155", marginBottom: "8px" }}>
+                  <label
+                    style={{
+                      display: "block",
+                      fontSize: "13px",
+                      fontWeight: 700,
+                      color: "#334155",
+                      marginBottom: "8px",
+                    }}
+                  >
                     Organization Identifier (Slug)
                   </label>
                   <div style={{ position: "relative" }}>
                     <Hash
                       size={18}
-                      style={{ position: "absolute", left: "14px", top: "50%", transform: "translateY(-50%)", color: "#64748B" }}
+                      style={{
+                        position: "absolute",
+                        left: "14px",
+                        top: "50%",
+                        transform: "translateY(-50%)",
+                        color: "#64748B",
+                      }}
                     />
                     <input
                       type="text"
                       value={createSlug}
-                      onChange={(e) => {
+                      onChange={e => {
                         setSlugManuallyEdited(true);
-                        setCreateSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, ""));
+                        setCreateSlug(
+                          e.target.value
+                            .toLowerCase()
+                            .replace(/[^a-z0-9-]+/g, "")
+                        );
                       }}
                       placeholder="e.g. apex-strategic-advisory"
                       style={{
@@ -549,18 +763,33 @@ export function OnboardingPage() {
                       required
                     />
                   </div>
-                  <span style={{ fontSize: "12px", color: "#64748B", marginTop: "6px", display: "block" }}>
+                  <span
+                    style={{
+                      fontSize: "12px",
+                      color: "#64748B",
+                      marginTop: "6px",
+                      display: "block",
+                    }}
+                  >
                     Used for workspace discovery and multi-tenant separation.
                   </span>
                 </div>
 
                 <div style={{ marginBottom: "24px" }}>
-                  <label style={{ display: "block", fontSize: "13px", fontWeight: 700, color: "#334155", marginBottom: "8px" }}>
+                  <label
+                    style={{
+                      display: "block",
+                      fontSize: "13px",
+                      fontWeight: 700,
+                      color: "#334155",
+                      marginBottom: "8px",
+                    }}
+                  >
                     Company Description (Optional)
                   </label>
                   <textarea
                     value={createDesc}
-                    onChange={(e) => setCreateDesc(e.target.value)}
+                    onChange={e => setCreateDesc(e.target.value)}
                     placeholder="Brief description of your consulting practice and core services..."
                     rows={3}
                     style={{
@@ -588,9 +817,21 @@ export function OnboardingPage() {
                     gap: "12px",
                   }}
                 >
-                  <ShieldCheck size={24} style={{ color: "#059669", flexShrink: 0 }} />
-                  <p style={{ margin: 0, fontSize: "13px", color: "#065F46", lineHeight: "1.5" }}>
-                    As creator, you will automatically be established as the <strong>Organization Administrator</strong> with full governance, team management, and billing authority.
+                  <ShieldCheck
+                    size={24}
+                    style={{ color: "#059669", flexShrink: 0 }}
+                  />
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: "13px",
+                      color: "#065F46",
+                      lineHeight: "1.5",
+                    }}
+                  >
+                    As creator, you will automatically be established as the{" "}
+                    <strong>Organization Administrator</strong> with full
+                    governance, team management, and billing authority.
                   </p>
                 </div>
 
@@ -598,7 +839,15 @@ export function OnboardingPage() {
                   type="submit"
                   disabled={createOrgMutation.isPending}
                   className="btn-auth-submit"
-                  style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", fontSize: "15px", padding: "13px" }}
+                  style={{
+                    width: "100%",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: "8px",
+                    fontSize: "15px",
+                    padding: "13px",
+                  }}
                 >
                   {createOrgMutation.isPending ? (
                     <>

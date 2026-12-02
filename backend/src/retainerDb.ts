@@ -1,9 +1,22 @@
 import { TRPCError } from "@trpc/server";
 import type { Db, Filter } from "mongodb";
 import { ObjectId } from "mongodb";
-import { collection, requireMongoDb, type RetainerDocument, type RetainerType, type RetainerStatus, type BillingFrequency, type CurrencyCode, type TimeEntryDocument } from "./mongo";
+import {
+  collection,
+  requireMongoDb,
+  type RetainerDocument,
+  type RetainerType,
+  type RetainerStatus,
+  type BillingFrequency,
+  type CurrencyCode,
+  type TimeEntryDocument,
+} from "./mongo";
 import type { User } from "./types";
-import { assertOrganizationScope, assertPermission, orgFilter } from "./authorization";
+import {
+  assertOrganizationScope,
+  assertPermission,
+  orgFilter,
+} from "./authorization";
 import { canViewFinancialData, redactFinancialValues } from "./financialAccess";
 import { idToString as id, parseRecordId } from "./dbHelpers";
 
@@ -58,31 +71,36 @@ export interface RetainerUsage {
 }
 
 function toRetainer(doc: RetainerDocument, actor: User): Retainer {
-  return redactFinancialValues({
-    id: id(doc._id),
-    organizationId: doc.organizationId ? id(doc.organizationId) : null,
-    clientId: id(doc.clientId),
-    projectId: doc.projectId ? id(doc.projectId) : null,
-    name: doc.name,
-    type: doc.type,
-    contractedHours: doc.contractedHours,
-    contractedAmount: doc.contractedAmount,
-    currency: doc.currency,
-    billingFrequency: doc.billingFrequency,
-    startDate: doc.startDate,
-    endDate: doc.endDate,
-    rolloverAllowed: doc.rolloverAllowed,
-    alertThresholdPercent: doc.alertThresholdPercent,
-    status: doc.status,
-    createdBy: id(doc.createdBy),
-    createdAt: doc.createdAt,
-    updatedAt: doc.updatedAt,
-  }, actor, ["contractedAmount"] as const);
+  return redactFinancialValues(
+    {
+      id: id(doc._id),
+      organizationId: doc.organizationId ? id(doc.organizationId) : null,
+      clientId: id(doc.clientId),
+      projectId: doc.projectId ? id(doc.projectId) : null,
+      name: doc.name,
+      type: doc.type,
+      contractedHours: doc.contractedHours,
+      contractedAmount: doc.contractedAmount,
+      currency: doc.currency,
+      billingFrequency: doc.billingFrequency,
+      startDate: doc.startDate,
+      endDate: doc.endDate,
+      rolloverAllowed: doc.rolloverAllowed,
+      alertThresholdPercent: doc.alertThresholdPercent,
+      status: doc.status,
+      createdBy: id(doc.createdBy),
+      createdAt: doc.createdAt,
+      updatedAt: doc.updatedAt,
+    },
+    actor,
+    ["contractedAmount"] as const
+  );
 }
 
-// ================== Validation ==================
-
-function validateRetainerInput(input: RetainerInput, isUpdate: boolean = false) {
+function validateRetainerInput(
+  input: RetainerInput,
+  isUpdate: boolean = false
+) {
   const errors: string[] = [];
 
   // Name validation
@@ -106,14 +124,18 @@ function validateRetainerInput(input: RetainerInput, isUpdate: boolean = false) 
   // Type-specific validation
   if (input.type === "HOURS") {
     if (input.contractedHours == null || input.contractedHours <= 0) {
-      errors.push("Hour-based retainers must have a positive contracted hours value.");
+      errors.push(
+        "Hour-based retainers must have a positive contracted hours value."
+      );
     }
     if (input.contractedHours != null && input.contractedHours > 10000) {
       errors.push("Contracted hours must not exceed 10,000 hours.");
     }
   } else if (input.type === "AMOUNT") {
     if (input.contractedAmount == null || input.contractedAmount <= 0) {
-      errors.push("Amount-based retainers must have a positive contracted amount.");
+      errors.push(
+        "Amount-based retainers must have a positive contracted amount."
+      );
     }
     if (input.contractedAmount != null && input.contractedAmount > 100000000) {
       errors.push("Contracted amount must not exceed 100,000,000.");
@@ -130,7 +152,11 @@ function validateRetainerInput(input: RetainerInput, isUpdate: boolean = false) 
   }
 }
 
-async function validateClientAndProject(db: Db, input: RetainerInput, actor: User) {
+async function validateClientAndProject(
+  db: Db,
+  input: RetainerInput,
+  actor: User
+) {
   // Validate client exists and belongs to organization
   const client = await db.collection("clients").findOne({
     _id: recordId(input.clientId),
@@ -140,7 +166,8 @@ async function validateClientAndProject(db: Db, input: RetainerInput, actor: Use
   if (!client) {
     throw new TRPCError({
       code: "BAD_REQUEST",
-      message: "The selected client does not exist or does not belong to your organization."
+      message:
+        "The selected client does not exist or does not belong to your organization.",
     });
   }
 
@@ -155,7 +182,8 @@ async function validateClientAndProject(db: Db, input: RetainerInput, actor: Use
     if (!project) {
       throw new TRPCError({
         code: "BAD_REQUEST",
-        message: "The selected project does not exist, does not belong to this client, or is not in your organization."
+        message:
+          "The selected project does not exist, does not belong to this client, or is not in your organization.",
       });
     }
   }
@@ -170,10 +198,13 @@ export async function listRetainers(actor: User): Promise<Retainer[]> {
     .sort({ createdAt: -1 })
     .toArray();
 
-  return retainers.map((retainer) => toRetainer(retainer, actor));
+  return retainers.map(retainer => toRetainer(retainer, actor));
 }
 
-export async function getRetainer(value: string, actor: User): Promise<Retainer> {
+export async function getRetainer(
+  value: string,
+  actor: User
+): Promise<Retainer> {
   assertPermission(actor, "clients.read");
   const db = await requireMongoDb();
 
@@ -183,14 +214,23 @@ export async function getRetainer(value: string, actor: User): Promise<Retainer>
   });
 
   if (!doc) {
-    throw new TRPCError({ code: "NOT_FOUND", message: "Retainer agreement not found." });
+    throw new TRPCError({
+      code: "NOT_FOUND",
+      message: "Retainer agreement not found.",
+    });
   }
 
-  assertOrganizationScope(actor, doc.organizationId ? id(doc.organizationId) : null);
+  assertOrganizationScope(
+    actor,
+    doc.organizationId ? id(doc.organizationId) : null
+  );
   return toRetainer(doc, actor);
 }
 
-export async function createRetainer(input: RetainerInput, actor: User): Promise<Retainer> {
+export async function createRetainer(
+  input: RetainerInput,
+  actor: User
+): Promise<Retainer> {
   assertPermission(actor, "clients.manage"); // Require manage permission for creation
   validateRetainerInput(input);
 
@@ -226,7 +266,11 @@ export async function createRetainer(input: RetainerInput, actor: User): Promise
   return toRetainer(doc, actor);
 }
 
-export async function updateRetainer(value: string, input: RetainerInput, actor: User): Promise<Retainer> {
+export async function updateRetainer(
+  value: string,
+  input: RetainerInput,
+  actor: User
+): Promise<Retainer> {
   assertPermission(actor, "clients.manage");
   validateRetainerInput(input, true);
 
@@ -240,16 +284,22 @@ export async function updateRetainer(value: string, input: RetainerInput, actor:
   });
 
   if (!existing) {
-    throw new TRPCError({ code: "NOT_FOUND", message: "Retainer agreement not found." });
+    throw new TRPCError({
+      code: "NOT_FOUND",
+      message: "Retainer agreement not found.",
+    });
   }
 
-  assertOrganizationScope(actor, existing.organizationId ? id(existing.organizationId) : null);
+  assertOrganizationScope(
+    actor,
+    existing.organizationId ? id(existing.organizationId) : null
+  );
 
   // Cannot update terminated retainers
   if (existing.status === "TERMINATED") {
     throw new TRPCError({
       code: "BAD_REQUEST",
-      message: "Cannot update a terminated retainer agreement."
+      message: "Cannot update a terminated retainer agreement.",
     });
   }
 
@@ -266,7 +316,8 @@ export async function updateRetainer(value: string, input: RetainerInput, actor:
         name: input.name.trim(),
         type: input.type,
         contractedHours: input.type === "HOURS" ? input.contractedHours! : null,
-        contractedAmount: input.type === "AMOUNT" ? input.contractedAmount! : null,
+        contractedAmount:
+          input.type === "AMOUNT" ? input.contractedAmount! : null,
         currency: input.currency,
         billingFrequency: input.billingFrequency,
         startDate: input.startDate,
@@ -278,13 +329,22 @@ export async function updateRetainer(value: string, input: RetainerInput, actor:
     }
   );
 
-  const updated = await collection<RetainerDocument>(db, "retainers").findOne({ _id: key });
-  if (!updated) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Failed to retrieve updated retainer." });
+  const updated = await collection<RetainerDocument>(db, "retainers").findOne({
+    _id: key,
+  });
+  if (!updated)
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Failed to retrieve updated retainer.",
+    });
 
   return toRetainer(updated, actor);
 }
 
-export async function activateRetainer(value: string, actor: User): Promise<Retainer> {
+export async function activateRetainer(
+  value: string,
+  actor: User
+): Promise<Retainer> {
   assertPermission(actor, "clients.manage");
   const db = await requireMongoDb();
   const key = recordId(value);
@@ -295,15 +355,21 @@ export async function activateRetainer(value: string, actor: User): Promise<Reta
   });
 
   if (!existing) {
-    throw new TRPCError({ code: "NOT_FOUND", message: "Retainer agreement not found." });
+    throw new TRPCError({
+      code: "NOT_FOUND",
+      message: "Retainer agreement not found.",
+    });
   }
 
-  assertOrganizationScope(actor, existing.organizationId ? id(existing.organizationId) : null);
+  assertOrganizationScope(
+    actor,
+    existing.organizationId ? id(existing.organizationId) : null
+  );
 
   if (existing.status !== "DRAFT") {
     throw new TRPCError({
       code: "BAD_REQUEST",
-      message: `Cannot activate a retainer with status ${existing.status}.`
+      message: `Cannot activate a retainer with status ${existing.status}.`,
     });
   }
 
@@ -314,13 +380,22 @@ export async function activateRetainer(value: string, actor: User): Promise<Reta
     { $set: { status: "ACTIVE", updatedAt: now } }
   );
 
-  const updated = await collection<RetainerDocument>(db, "retainers").findOne({ _id: key });
-  if (!updated) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Failed to retrieve activated retainer." });
+  const updated = await collection<RetainerDocument>(db, "retainers").findOne({
+    _id: key,
+  });
+  if (!updated)
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Failed to retrieve activated retainer.",
+    });
 
   return toRetainer(updated, actor);
 }
 
-export async function terminateRetainer(value: string, actor: User): Promise<Retainer> {
+export async function terminateRetainer(
+  value: string,
+  actor: User
+): Promise<Retainer> {
   assertPermission(actor, "clients.manage");
   const db = await requireMongoDb();
   const key = recordId(value);
@@ -331,13 +406,22 @@ export async function terminateRetainer(value: string, actor: User): Promise<Ret
   });
 
   if (!existing) {
-    throw new TRPCError({ code: "NOT_FOUND", message: "Retainer agreement not found." });
+    throw new TRPCError({
+      code: "NOT_FOUND",
+      message: "Retainer agreement not found.",
+    });
   }
 
-  assertOrganizationScope(actor, existing.organizationId ? id(existing.organizationId) : null);
+  assertOrganizationScope(
+    actor,
+    existing.organizationId ? id(existing.organizationId) : null
+  );
 
   if (existing.status === "TERMINATED") {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "Retainer is already terminated." });
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Retainer is already terminated.",
+    });
   }
 
   const now = new Date();
@@ -347,13 +431,22 @@ export async function terminateRetainer(value: string, actor: User): Promise<Ret
     { $set: { status: "TERMINATED", updatedAt: now } }
   );
 
-  const updated = await collection<RetainerDocument>(db, "retainers").findOne({ _id: key });
-  if (!updated) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Failed to retrieve terminated retainer." });
+  const updated = await collection<RetainerDocument>(db, "retainers").findOne({
+    _id: key,
+  });
+  if (!updated)
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Failed to retrieve terminated retainer.",
+    });
 
   return toRetainer(updated, actor);
 }
 
-async function calculateRetainerUsage(value: string, actor: User): Promise<RetainerUsage> {
+async function calculateRetainerUsage(
+  value: string,
+  actor: User
+): Promise<RetainerUsage> {
   assertPermission(actor, "clients.read");
   const db = await requireMongoDb();
 
@@ -361,8 +454,15 @@ async function calculateRetainerUsage(value: string, actor: User): Promise<Retai
     _id: recordId(value),
     ...orgFilter(actor),
   });
-  if (!document) throw new TRPCError({ code: "NOT_FOUND", message: "Retainer agreement not found." });
-  assertOrganizationScope(actor, document.organizationId ? id(document.organizationId) : null);
+  if (!document)
+    throw new TRPCError({
+      code: "NOT_FOUND",
+      message: "Retainer agreement not found.",
+    });
+  assertOrganizationScope(
+    actor,
+    document.organizationId ? id(document.organizationId) : null
+  );
   // Internal alert/usage calculation needs the contract amount; API responses are
   // redacted separately before they leave this module.
   const retainer = toRetainer(document, { ...actor, role: "admin" });
@@ -411,12 +511,17 @@ async function calculateRetainerUsage(value: string, actor: User): Promise<Retai
   let exceedsContract = false;
 
   if (retainer.type === "HOURS" && retainer.contractedHours != null) {
-    remainingHours = Math.round((retainer.contractedHours - approvedHours) * 100) / 100;
-    utilizationPercent = Math.round((approvedHours / retainer.contractedHours) * 100 * 100) / 100;
+    remainingHours =
+      Math.round((retainer.contractedHours - approvedHours) * 100) / 100;
+    utilizationPercent =
+      Math.round((approvedHours / retainer.contractedHours) * 100 * 100) / 100;
     exceedsContract = approvedHours > retainer.contractedHours;
   } else if (retainer.type === "AMOUNT" && retainer.contractedAmount != null) {
-    remainingAmount = Math.round((retainer.contractedAmount - approvedAmount) * 100) / 100;
-    utilizationPercent = Math.round((approvedAmount / retainer.contractedAmount) * 100 * 100) / 100;
+    remainingAmount =
+      Math.round((retainer.contractedAmount - approvedAmount) * 100) / 100;
+    utilizationPercent =
+      Math.round((approvedAmount / retainer.contractedAmount) * 100 * 100) /
+      100;
     exceedsContract = approvedAmount > retainer.contractedAmount;
   }
 
@@ -431,12 +536,24 @@ async function calculateRetainerUsage(value: string, actor: User): Promise<Retai
   };
 }
 
-export async function getRetainerUsage(value: string, actor: User): Promise<RetainerUsage> {
+export async function getRetainerUsage(
+  value: string,
+  actor: User
+): Promise<RetainerUsage> {
   const usage = await calculateRetainerUsage(value, actor);
   const retainer = await getRetainer(value, actor);
-  return redactFinancialValues(usage, actor, retainer.type === "AMOUNT"
-    ? ["approvedAmount", "remainingAmount", "utilizationPercent", "exceedsContract"] as const
-    : ["approvedAmount", "remainingAmount"] as const);
+  return redactFinancialValues(
+    usage,
+    actor,
+    retainer.type === "AMOUNT"
+      ? ([
+          "approvedAmount",
+          "remainingAmount",
+          "utilizationPercent",
+          "exceedsContract",
+        ] as const)
+      : (["approvedAmount", "remainingAmount"] as const)
+  );
 }
 
 export interface RetainerAlert {
@@ -462,7 +579,12 @@ export async function getRetainerAlerts(actor: User): Promise<RetainerAlert[]> {
       const usage = await calculateRetainerUsage(retainer.id, actor);
 
       // Threshold alert
-      if ((retainer.type === "HOURS" || canViewFinancialData(actor)) && usage.utilizationPercent != null && usage.utilizationPercent >= retainer.alertThresholdPercent && usage.exceedsContract === false) {
+      if (
+        (retainer.type === "HOURS" || canViewFinancialData(actor)) &&
+        usage.utilizationPercent != null &&
+        usage.utilizationPercent >= retainer.alertThresholdPercent &&
+        usage.exceedsContract === false
+      ) {
         alerts.push({
           retainerId: retainer.id,
           retainerName: retainer.name,
@@ -475,12 +597,16 @@ export async function getRetainerAlerts(actor: User): Promise<RetainerAlert[]> {
       }
 
       // Exceeded alert
-      if ((retainer.type === "HOURS" || canViewFinancialData(actor)) && usage.exceedsContract === true) {
-        const overageMsg = retainer.type === "HOURS"
-          ? `${Math.abs(usage.remainingHours!).toFixed(1)} hours over contract`
-          : canViewFinancialData(actor)
-            ? `${retainer.currency} ${Math.abs(usage.remainingAmount!).toFixed(2)} over budget`
-            : "over the contracted amount";
+      if (
+        (retainer.type === "HOURS" || canViewFinancialData(actor)) &&
+        usage.exceedsContract === true
+      ) {
+        const overageMsg =
+          retainer.type === "HOURS"
+            ? `${Math.abs(usage.remainingHours!).toFixed(1)} hours over contract`
+            : canViewFinancialData(actor)
+              ? `${retainer.currency} ${Math.abs(usage.remainingAmount!).toFixed(2)} over budget`
+              : "over the contracted amount";
 
         alerts.push({
           retainerId: retainer.id,
@@ -492,7 +618,10 @@ export async function getRetainerAlerts(actor: User): Promise<RetainerAlert[]> {
       }
 
       // Expiring soon (within 30 days)
-      const daysUntilExpiry = Math.floor((new Date(retainer.endDate).getTime() - new Date(today).getTime()) / (1000 * 60 * 60 * 24));
+      const daysUntilExpiry = Math.floor(
+        (new Date(retainer.endDate).getTime() - new Date(today).getTime()) /
+          (1000 * 60 * 60 * 24)
+      );
       if (daysUntilExpiry > 0 && daysUntilExpiry <= 30) {
         alerts.push({
           retainerId: retainer.id,
@@ -515,7 +644,10 @@ export async function getRetainerAlerts(actor: User): Promise<RetainerAlert[]> {
       }
     } catch (error) {
       // Skip this retainer if usage calculation fails
-      console.error(`Failed to calculate usage for retainer ${retainer.id}:`, error);
+      console.error(
+        `Failed to calculate usage for retainer ${retainer.id}:`,
+        error
+      );
     }
   }
 

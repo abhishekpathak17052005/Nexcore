@@ -17,7 +17,13 @@ import {
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/contexts/AuthContext";
 import { formatCurrency, formatNumber } from "@/lib/calculations";
-import type { Client, Consultant, Project, TimeEntryStatus, BillingClassification } from "@/types";
+import type {
+  Client,
+  Consultant,
+  Project,
+  TimeEntryStatus,
+  BillingClassification,
+} from "@/types";
 
 interface WeeklyTimesheetGridProps {
   consultants: Consultant[];
@@ -60,8 +66,15 @@ function formatDateISO(d: Date): string {
 }
 
 function formatRangeLabel(monday: Date, sunday: Date): string {
-  const mStr = monday.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  const sStr = sunday.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  const mStr = monday.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+  });
+  const sStr = sunday.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
   return `${mStr} – ${sStr}`;
 }
 
@@ -76,7 +89,9 @@ export function WeeklyTimesheetGrid({
   const canEditTimesheets = can("time.write");
 
   // Selected week (defaults to Monday of current week)
-  const [currentMonday, setCurrentMonday] = useState<Date>(() => getMonday(new Date()));
+  const [currentMonday, setCurrentMonday] = useState<Date>(() =>
+    getMonday(new Date())
+  );
 
   // Active consultant selection
   const defaultConsultantId = useMemo(() => {
@@ -84,7 +99,8 @@ export function WeeklyTimesheetGrid({
     return consultants[0]?.id ?? "";
   }, [user, consultants]);
 
-  const [selectedConsultantId, setSelectedConsultantId] = useState<string>(defaultConsultantId);
+  const [selectedConsultantId, setSelectedConsultantId] =
+    useState<string>(defaultConsultantId);
 
   useEffect(() => {
     if (!selectedConsultantId && defaultConsultantId) {
@@ -101,7 +117,10 @@ export function WeeklyTimesheetGrid({
       const isToday = iso === formatDateISO(new Date());
       const dayNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
       const dayName = dayNames[i];
-      const dayNum = d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+      const dayNum = d.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+      });
       return { date: d, iso, dayName, dayNum, isToday };
     });
   }, [currentMonday]);
@@ -115,7 +134,7 @@ export function WeeklyTimesheetGrid({
 
   // Selected consultant profile
   const activeConsultant = useMemo(() => {
-    return consultants.find((c) => c.id === selectedConsultantId);
+    return consultants.find(c => c.id === selectedConsultantId);
   }, [consultants, selectedConsultantId]);
 
   // Fetch entries for this consultant and week range
@@ -142,7 +161,8 @@ export function WeeklyTimesheetGrid({
   const [addingRow, setAddingRow] = useState(false);
   const [newClientId, setNewClientId] = useState("");
   const [newProjectId, setNewProjectId] = useState("");
-  const [newClassification, setNewClassification] = useState<BillingClassification>("Billable");
+  const [newClassification, setNewClassification] =
+    useState<BillingClassification>("Billable");
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -188,7 +208,7 @@ export function WeeklyTimesheetGrid({
     // If consultant has assigned projects and rowMap is empty, prefill rows for their assigned projects
     if (rowMap.size === 0 && activeConsultant?.assignedProjects?.length) {
       for (const projId of activeConsultant.assignedProjects) {
-        const proj = projects.find((p) => p.id === projId);
+        const proj = projects.find(p => p.id === projId);
         if (proj) {
           const rowKey = `${proj.clientId}_${proj.id}_Billable`;
           const initialDays: Record<string, GridDayCell> = {};
@@ -209,7 +229,13 @@ export function WeeklyTimesheetGrid({
 
     setRows(Array.from(rowMap.values()));
     setIsDirty(false);
-  }, [entriesQuery.data?.items, weekStartISO, activeConsultant, projects, weekDays]);
+  }, [
+    entriesQuery.data?.items,
+    weekStartISO,
+    activeConsultant,
+    projects,
+    weekDays,
+  ]);
 
   // Navigation handlers
   const handlePrevWeek = () => {
@@ -238,8 +264,8 @@ export function WeeklyTimesheetGrid({
       }
     }
 
-    setRows((prev) =>
-      prev.map((row) => {
+    setRows(prev =>
+      prev.map(row => {
         if (row.rowId !== rowId) return row;
         const currentCell = row.days[isoDate] || { hours: "", description: "" };
         return {
@@ -258,8 +284,10 @@ export function WeeklyTimesheetGrid({
   };
 
   const handleDescriptionChange = (rowId: string, desc: string) => {
-    setRows((prev) =>
-      prev.map((row) => (row.rowId === rowId ? { ...row, description: desc } : row))
+    setRows(prev =>
+      prev.map(row =>
+        row.rowId === rowId ? { ...row, description: desc } : row
+      )
     );
     setIsDirty(true);
   };
@@ -267,7 +295,7 @@ export function WeeklyTimesheetGrid({
   const handleAddProjectRow = () => {
     if (!newClientId || !newProjectId) return;
     const rowKey = `${newClientId}_${newProjectId}_${newClassification}`;
-    if (rows.some((r) => r.rowId === rowKey)) {
+    if (rows.some(r => r.rowId === rowKey)) {
       showToast("That project row is already in your weekly matrix.");
       return;
     }
@@ -286,7 +314,7 @@ export function WeeklyTimesheetGrid({
       days: initialDays,
     };
 
-    setRows((prev) => [...prev, newRow]);
+    setRows(prev => [...prev, newRow]);
     setAddingRow(false);
     setNewClientId("");
     setNewProjectId("");
@@ -294,18 +322,18 @@ export function WeeklyTimesheetGrid({
   };
 
   const handleDeleteRow = (rowId: string) => {
-    setRows((prev) => prev.filter((r) => r.rowId !== rowId));
+    setRows(prev => prev.filter(r => r.rowId !== rowId));
     setIsDirty(true);
   };
 
   // Mutations
   const saveWeeklyMutation = trpc.timeEntries.saveWeekly.useMutation({
-    onSuccess: (data) => {
+    onSuccess: data => {
       void entriesQuery.refetch();
       if (onRefreshList) onRefreshList();
       setIsDirty(false);
     },
-    onError: (err) => {
+    onError: err => {
       showToast(`Error: ${err.message}`);
     },
   });
@@ -335,7 +363,8 @@ export function WeeklyTimesheetGrid({
             projectId: row.projectId,
             workDate: wd.iso,
             hours: hoursNum,
-            description: cell?.description || row.description || "Weekly timesheet log",
+            description:
+              cell?.description || row.description || "Weekly timesheet log",
             billingClassification: row.billingClassification,
           });
         }
@@ -383,7 +412,8 @@ export function WeeklyTimesheetGrid({
             projectId: row.projectId,
             workDate: wd.iso,
             hours: hoursNum,
-            description: cell?.description || row.description || "Weekly timesheet log",
+            description:
+              cell?.description || row.description || "Weekly timesheet log",
             billingClassification: row.billingClassification,
           });
         }
@@ -391,7 +421,9 @@ export function WeeklyTimesheetGrid({
     }
 
     if (totalWeekHours <= 0) {
-      showToast("Cannot submit empty timesheet. Please enter hours before submitting.");
+      showToast(
+        "Cannot submit empty timesheet. Please enter hours before submitting."
+      );
       return;
     }
 
@@ -403,7 +435,9 @@ export function WeeklyTimesheetGrid({
         entries: payloadEntries,
         submitAll: true,
       });
-      showToast(`Submitted ${res.submittedCount} entries for approval! Practice managers notified.`);
+      showToast(
+        `Submitted ${res.submittedCount} entries for approval! Practice managers notified.`
+      );
     } catch (e) {
       // Handled in onError
     }
@@ -411,7 +445,7 @@ export function WeeklyTimesheetGrid({
 
   // Calculations for Column and Row Totals
   const rowTotals = useMemo(() => {
-    return rows.map((row) => {
+    return rows.map(row => {
       let sum = 0;
       for (const wd of weekDays) {
         const h = row.days[wd.iso]?.hours;
@@ -422,7 +456,7 @@ export function WeeklyTimesheetGrid({
   }, [rows, weekDays]);
 
   const columnTotals = useMemo(() => {
-    return weekDays.map((wd) => {
+    return weekDays.map(wd => {
       let sum = 0;
       for (const row of rows) {
         const h = row.days[wd.iso]?.hours;
@@ -451,17 +485,26 @@ export function WeeklyTimesheetGrid({
   }, [rows, rowTotals]);
 
   const capacityHours = activeConsultant?.weeklyCapacityHours ?? 40;
-  const capacityPercent = Math.min(150, Math.round((grandTotalHours / capacityHours) * 100));
+  const capacityPercent = Math.min(
+    150,
+    Math.round((grandTotalHours / capacityHours) * 100)
+  );
 
   // Projects filtered by new client selection
   const availableProjectsForNewRow = useMemo(() => {
     if (!newClientId) return [];
-    return projects.filter((p) => p.clientId === newClientId && p.status !== "Closed");
+    return projects.filter(
+      p => p.clientId === newClientId && p.status !== "Closed"
+    );
   }, [newClientId, projects]);
 
   const openAddRowBar = () => {
-    const firstClient = clients.find((c) => c.status === "Active") ?? clients[0];
-    const firstProject = firstClient ? projects.find((p) => p.clientId === firstClient.id && p.status !== "Closed") : undefined;
+    const firstClient = clients.find(c => c.status === "Active") ?? clients[0];
+    const firstProject = firstClient
+      ? projects.find(
+          p => p.clientId === firstClient.id && p.status !== "Closed"
+        )
+      : undefined;
     setNewClientId(firstClient?.id ?? "");
     setNewProjectId(firstProject?.id ?? "");
     setAddingRow(true);
@@ -489,7 +532,9 @@ export function WeeklyTimesheetGrid({
               <span className="weekly-range-text">
                 {formatRangeLabel(weekDays[0].date, weekDays[6].date)}
               </span>
-              {isCurrentWeek && <span className="weekly-today-pill">Current Week</span>}
+              {isCurrentWeek && (
+                <span className="weekly-today-pill">Current Week</span>
+              )}
             </div>
 
             <button
@@ -521,9 +566,9 @@ export function WeeklyTimesheetGrid({
               <span className="sr-only">Select Consultant</span>
               <select
                 value={selectedConsultantId}
-                onChange={(e) => setSelectedConsultantId(e.target.value)}
+                onChange={e => setSelectedConsultantId(e.target.value)}
               >
-                {consultants.map((c) => (
+                {consultants.map(c => (
                   <option key={c.id} value={c.id}>
                     {c.name} · {c.role}
                   </option>
@@ -546,11 +591,17 @@ export function WeeklyTimesheetGrid({
           <div className="weekly-capacity-badge">
             <span className="weekly-capacity-label">Capacity</span>
             <strong>{formatNumber(grandTotalHours)}h</strong>
-            <span className="weekly-capacity-target">/ {formatNumber(capacityHours)}h</span>
+            <span className="weekly-capacity-target">
+              / {formatNumber(capacityHours)}h
+            </span>
             <div className="weekly-capacity-mini-track">
               <div
                 className={`weekly-capacity-mini-fill ${
-                  capacityPercent >= 100 ? "is-complete" : capacityPercent >= 80 ? "is-good" : ""
+                  capacityPercent >= 100
+                    ? "is-complete"
+                    : capacityPercent >= 80
+                      ? "is-good"
+                      : ""
                 }`}
                 style={{ width: `${Math.min(100, capacityPercent)}%` }}
               />
@@ -594,10 +645,12 @@ export function WeeklyTimesheetGrid({
 
           <tbody>
             {rows.map((row, rIdx) => {
-              const client = clients.find((c) => c.id === row.clientId);
-              const project = projects.find((p) => p.id === row.projectId);
+              const client = clients.find(c => c.id === row.clientId);
+              const project = projects.find(p => p.id === row.projectId);
               const totalRowHours = rowTotals[rIdx] || 0;
-              const hasApproved = weekDays.some((wd) => row.days[wd.iso]?.status === "Approved");
+              const hasApproved = weekDays.some(
+                wd => row.days[wd.iso]?.status === "Approved"
+              );
 
               return (
                 <tr key={row.rowId} className="weekly-row">
@@ -605,14 +658,20 @@ export function WeeklyTimesheetGrid({
                   <td className="col-project">
                     <div className="weekly-project-cell">
                       <div className="weekly-project-titles">
-                        <span className="weekly-client-name">{client?.name || "Client"}</span>
-                        <strong className="weekly-project-name">{project?.name || "Project"}</strong>
+                        <span className="weekly-client-name">
+                          {client?.name || "Client"}
+                        </span>
+                        <strong className="weekly-project-name">
+                          {project?.name || "Project"}
+                        </strong>
                       </div>
                       <input
                         type="text"
                         placeholder="Add task or deliverable note..."
                         value={row.description}
-                        onChange={(e) => handleDescriptionChange(row.rowId, e.target.value)}
+                        onChange={e =>
+                          handleDescriptionChange(row.rowId, e.target.value)
+                        }
                         readOnly={!canEditTimesheets}
                         className="weekly-task-input"
                       />
@@ -623,7 +682,9 @@ export function WeeklyTimesheetGrid({
                   <td className="col-type">
                     <span
                       className={`weekly-type-pill ${
-                        row.billingClassification === "Billable" ? "is-billable" : "is-non-billable"
+                        row.billingClassification === "Billable"
+                          ? "is-billable"
+                          : "is-non-billable"
                       }`}
                     >
                       {row.billingClassification}
@@ -633,7 +694,10 @@ export function WeeklyTimesheetGrid({
                   {/* 7 Daily Input Cells */}
                   {weekDays.map((wd, idx) => {
                     const isWeekend = idx >= 5;
-                    const cell = row.days[wd.iso] || { hours: "", description: "" };
+                    const cell = row.days[wd.iso] || {
+                      hours: "",
+                      description: "",
+                    };
                     const isApproved = cell.status === "Approved";
                     const isSubmitted = cell.status === "Submitted";
                     const isRejected = cell.status === "Rejected";
@@ -644,7 +708,11 @@ export function WeeklyTimesheetGrid({
                         className={`col-day-cell ${wd.isToday ? "is-today-cell" : ""} ${
                           isWeekend ? "is-weekend-col" : ""
                         } ${
-                          isApproved ? "is-approved-cell" : isSubmitted ? "is-submitted-cell" : ""
+                          isApproved
+                            ? "is-approved-cell"
+                            : isSubmitted
+                              ? "is-submitted-cell"
+                              : ""
                         }`}
                       >
                         <div className="weekly-input-wrap">
@@ -657,23 +725,40 @@ export function WeeklyTimesheetGrid({
                             disabled={isApproved}
                             placeholder="0"
                             value={cell.hours === "" ? "" : cell.hours}
-                            onChange={(e) => handleCellChange(row.rowId, wd.iso, e.target.value)}
+                            onChange={e =>
+                              handleCellChange(
+                                row.rowId,
+                                wd.iso,
+                                e.target.value
+                              )
+                            }
                             className={`weekly-hours-input ${
-                              typeof cell.hours === "number" && cell.hours > 0 ? "has-hours" : ""
+                              typeof cell.hours === "number" && cell.hours > 0
+                                ? "has-hours"
+                                : ""
                             } ${isApproved ? "is-disabled" : ""}`}
                           />
                           {isApproved && (
-                            <span className="status-indicator approved" title="Approved (Locked)">
+                            <span
+                              className="status-indicator approved"
+                              title="Approved (Locked)"
+                            >
                               <Check size={10} strokeWidth={3} />
                             </span>
                           )}
                           {isSubmitted && (
-                            <span className="status-indicator submitted" title="Pending Approval">
+                            <span
+                              className="status-indicator submitted"
+                              title="Pending Approval"
+                            >
                               <Clock size={10} strokeWidth={2.5} />
                             </span>
                           )}
                           {isRejected && (
-                            <span className="status-indicator rejected" title="Rejected (Edit to revise)">
+                            <span
+                              className="status-indicator rejected"
+                              title="Rejected (Edit to revise)"
+                            >
                               <AlertCircle size={10} strokeWidth={2.5} />
                             </span>
                           )}
@@ -684,23 +769,33 @@ export function WeeklyTimesheetGrid({
 
                   {/* Row Total */}
                   <td className="col-total">
-                    <span className={`weekly-row-total ${totalRowHours > 0 ? "has-value" : ""}`}>
-                      {totalRowHours > 0 ? `${formatNumber(totalRowHours)}h` : "0h"}
+                    <span
+                      className={`weekly-row-total ${totalRowHours > 0 ? "has-value" : ""}`}
+                    >
+                      {totalRowHours > 0
+                        ? `${formatNumber(totalRowHours)}h`
+                        : "0h"}
                     </span>
                   </td>
 
                   {/* Row Actions */}
                   <td className="col-actions">
-                    {canEditTimesheets && <button
-                      type="button"
-                      className="weekly-row-delete-btn"
-                      onClick={() => handleDeleteRow(row.rowId)}
-                      disabled={hasApproved}
-                      title={hasApproved ? "Rows with approved entries cannot be removed" : "Remove project row"}
-                      aria-label="Remove project row"
-                    >
-                      <Trash2 size={14} />
-                    </button>}
+                    {canEditTimesheets && (
+                      <button
+                        type="button"
+                        className="weekly-row-delete-btn"
+                        onClick={() => handleDeleteRow(row.rowId)}
+                        disabled={hasApproved}
+                        title={
+                          hasApproved
+                            ? "Rows with approved entries cannot be removed"
+                            : "Remove project row"
+                        }
+                        aria-label="Remove project row"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
                   </td>
                 </tr>
               );
@@ -713,16 +808,26 @@ export function WeeklyTimesheetGrid({
                     <div className="weekly-empty-icon-wrap">
                       <Calendar size={24} />
                     </div>
-                    <strong>{canEditTimesheets ? "No project rows added for this week" : "No timesheet entries for this week"}</strong>
-                    <p>{canEditTimesheets ? "Select a client and project workstream to start logging your Monday–Sunday hours." : "Timesheet entries will appear here when they are recorded."}</p>
-                    {canEditTimesheets && <button
-                      type="button"
-                      className="button button-primary"
-                      onClick={openAddRowBar}
-                      style={{ marginTop: "6px" }}
-                    >
-                      <Plus size={15} /> Add Project Row
-                    </button>}
+                    <strong>
+                      {canEditTimesheets
+                        ? "No project rows added for this week"
+                        : "No timesheet entries for this week"}
+                    </strong>
+                    <p>
+                      {canEditTimesheets
+                        ? "Select a client and project workstream to start logging your Monday–Sunday hours."
+                        : "Timesheet entries will appear here when they are recorded."}
+                    </p>
+                    {canEditTimesheets && (
+                      <button
+                        type="button"
+                        className="button button-primary"
+                        onClick={openAddRowBar}
+                        style={{ marginTop: "6px" }}
+                      >
+                        <Plus size={15} /> Add Project Row
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>
@@ -746,7 +851,9 @@ export function WeeklyTimesheetGrid({
                     key={wd.iso}
                     className={`col-day-total ${wd.isToday ? "is-today-total" : ""} ${isWeekend ? "is-weekend-col" : ""}`}
                   >
-                    <span className={`weekly-day-total-pill ${dayTotal > 0 ? "has-hours" : ""}`}>
+                    <span
+                      className={`weekly-day-total-pill ${dayTotal > 0 ? "has-hours" : ""}`}
+                    >
                       {dayTotal > 0 ? `${formatNumber(dayTotal)}h` : "—"}
                     </span>
                   </td>
@@ -755,7 +862,9 @@ export function WeeklyTimesheetGrid({
               <td className="col-grand-total" colSpan={2}>
                 <div className="grand-total-wrap">
                   <span className="grand-total-title">Week Total</span>
-                  <strong className="grand-total-val">{formatNumber(grandTotalHours)}h</strong>
+                  <strong className="grand-total-val">
+                    {formatNumber(grandTotalHours)}h
+                  </strong>
                 </div>
               </td>
             </tr>
@@ -771,15 +880,17 @@ export function WeeklyTimesheetGrid({
               <span className="sr-only">Select Client</span>
               <select
                 value={newClientId}
-                onChange={(e) => {
+                onChange={e => {
                   const cid = e.target.value;
                   setNewClientId(cid);
-                  const firstP = projects.find((p) => p.clientId === cid && p.status !== "Closed");
+                  const firstP = projects.find(
+                    p => p.clientId === cid && p.status !== "Closed"
+                  );
                   setNewProjectId(firstP?.id ?? "");
                 }}
               >
                 <option value="">1. Choose Client…</option>
-                {clients.map((c) => (
+                {clients.map(c => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
@@ -793,10 +904,10 @@ export function WeeklyTimesheetGrid({
               <select
                 value={newProjectId}
                 disabled={!newClientId}
-                onChange={(e) => setNewProjectId(e.target.value)}
+                onChange={e => setNewProjectId(e.target.value)}
               >
                 <option value="">2. Choose Project…</option>
-                {availableProjectsForNewRow.map((p) => (
+                {availableProjectsForNewRow.map(p => (
                   <option key={p.id} value={p.id}>
                     {p.name}
                   </option>
@@ -809,7 +920,9 @@ export function WeeklyTimesheetGrid({
               <span className="sr-only">Type</span>
               <select
                 value={newClassification}
-                onChange={(e) => setNewClassification(e.target.value as BillingClassification)}
+                onChange={e =>
+                  setNewClassification(e.target.value as BillingClassification)
+                }
               >
                 <option value="Billable">Billable</option>
                 <option value="Non-billable">Non-billable</option>
@@ -839,40 +952,53 @@ export function WeeklyTimesheetGrid({
       ) : (
         <div className="weekly-grid-bottom-actions">
           <div className="weekly-bottom-left">
-            {canEditTimesheets && <button
-              type="button"
-              className="weekly-add-row-trigger"
-              onClick={openAddRowBar}
-            >
-              <Plus size={15} /> Add Project Row
-            </button>}
+            {canEditTimesheets && (
+              <button
+                type="button"
+                className="weekly-add-row-trigger"
+                onClick={openAddRowBar}
+              >
+                <Plus size={15} /> Add Project Row
+              </button>
+            )}
 
             <div className="weekly-status-legend">
-              <span><i className="legend-dot approved" /> Approved</span>
-              <span><i className="legend-dot submitted" /> Submitted</span>
-              <span><i className="legend-dot rejected" /> Rejected</span>
+              <span>
+                <i className="legend-dot approved" /> Approved
+              </span>
+              <span>
+                <i className="legend-dot submitted" /> Submitted
+              </span>
+              <span>
+                <i className="legend-dot rejected" /> Rejected
+              </span>
             </div>
           </div>
 
-          {canEditTimesheets && <div className="weekly-save-group">
-            <button
-              type="button"
-              className="button button-quiet"
-              onClick={handleSaveDraft}
-              disabled={saveWeeklyMutation.isPending || rows.length === 0}
-            >
-              <Save size={15} /> Save Draft
-            </button>
+          {canEditTimesheets && (
+            <div className="weekly-save-group">
+              <button
+                type="button"
+                className="button button-quiet"
+                onClick={handleSaveDraft}
+                disabled={saveWeeklyMutation.isPending || rows.length === 0}
+              >
+                <Save size={15} /> Save Draft
+              </button>
 
-            <button
-              type="button"
-              className="button button-primary"
-              onClick={handleSubmitWeek}
-              disabled={saveWeeklyMutation.isPending || grandTotalHours <= 0}
-            >
-              <Send size={15} /> Submit Week{grandTotalHours > 0 ? ` (${formatNumber(grandTotalHours)}h)` : " for Approval"}
-            </button>
-          </div>}
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={handleSubmitWeek}
+                disabled={saveWeeklyMutation.isPending || grandTotalHours <= 0}
+              >
+                <Send size={15} /> Submit Week
+                {grandTotalHours > 0
+                  ? ` (${formatNumber(grandTotalHours)}h)`
+                  : " for Approval"}
+              </button>
+            </div>
+          )}
         </div>
       )}
 

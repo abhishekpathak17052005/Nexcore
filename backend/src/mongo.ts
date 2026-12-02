@@ -1,5 +1,11 @@
 import dns from "node:dns";
-import { MongoClient, type Collection, type Db, type Document, ObjectId } from "mongodb";
+import {
+  MongoClient,
+  type Collection,
+  type Db,
+  type Document,
+  ObjectId,
+} from "mongodb";
 
 // Node's c-ares resolver (used by dns.resolveSrv / dns.resolveTxt, which the
 // MongoDB driver relies on for `mongodb+srv://` connection strings) reads the
@@ -11,10 +17,12 @@ import { MongoClient, type Collection, type Db, type Document, ObjectId } from "
 // resolve. This intentionally leaves healthy configurations untouched.
 try {
   const servers = dns.getServers();
-  const usesLoopback = servers.some((s) => s.startsWith("127.") || s === "::1");
+  const usesLoopback = servers.some(s => s.startsWith("127.") || s === "::1");
   if (usesLoopback) {
     const fallback = process.env.DNS_SERVERS
-      ? process.env.DNS_SERVERS.split(",").map((s) => s.trim()).filter(Boolean)
+      ? process.env.DNS_SERVERS.split(",")
+          .map(s => s.trim())
+          .filter(Boolean)
       : ["8.8.8.8", "1.1.1.1"];
     if (fallback.length) dns.setServers(fallback);
   }
@@ -29,7 +37,11 @@ export type TimeEntryStatus = "Draft" | "Submitted" | "Approved" | "Rejected";
 export type UserRole = "admin" | "manager" | "finance" | "consultant" | "user";
 export type UserStatus = "active" | "disabled";
 export type MembershipStatus = "active" | "pending" | "rejected" | "unassigned";
-export type JoinRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
+export type JoinRequestStatus =
+  | "PENDING"
+  | "APPROVED"
+  | "REJECTED"
+  | "WITHDRAWN";
 export type NotificationType =
   | "JOIN_REQUEST_SUBMITTED"
   | "JOIN_REQUEST_APPROVED"
@@ -105,11 +117,78 @@ export interface MongoNotification {
   readAt?: Date | null;
 }
 
-export interface ConsultantDocument { _id: ObjectId; organizationId?: ObjectId | null; employeeCode: string; firstName: string; lastName: string; email: string; role: string; department: string; employmentStatus: EmploymentStatus; weeklyCapacityHours: number; billingRate: number; currency: CurrencyCode; startDate: string; createdAt: Date; updatedAt: Date; }
-export interface ClientDocument { _id: ObjectId; organizationId?: ObjectId | null; clientCode: string; name: string; status: "Active" | "Inactive"; defaultCurrency: CurrencyCode; createdAt: Date; updatedAt: Date; }
-export interface ProjectDocument { _id: ObjectId; organizationId?: ObjectId | null; clientId: ObjectId; name: string; status: "Active" | "On hold" | "Closed"; billingCurrency: CurrencyCode; budgetCapHours?: number | null; budgetCapAmount?: number | null; startDate: string | null; endDate: string | null; createdAt: Date; updatedAt: Date; }
-export interface TimeEntryDocument { _id: ObjectId; organizationId?: ObjectId | null; consultantId: ObjectId; clientId: ObjectId; projectId: ObjectId; workDate: string; description: string; hours: number; billingClassification: BillingClassification; status: TimeEntryStatus; billingRateSnapshot: number | null; currency: CurrencyCode | null; createdBy: ObjectId; createdAt: Date; updatedAt: Date; submittedAt: Date | null; reviewedAt: Date | null; reviewedBy: ObjectId | null; rejectionReason: string | null; }
-export interface ApprovalHistoryDocument { _id: ObjectId; organizationId?: ObjectId | null; timeEntryId: ObjectId; previousStatus: TimeEntryStatus | null; newStatus: TimeEntryStatus; actedBy: ObjectId; rejectionReason: string | null; createdAt: Date; }
+export interface ConsultantDocument {
+  _id: ObjectId;
+  organizationId?: ObjectId | null;
+  employeeCode: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  role: string;
+  department: string;
+  employmentStatus: EmploymentStatus;
+  weeklyCapacityHours: number;
+  billingRate: number;
+  currency: CurrencyCode;
+  startDate: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface ClientDocument {
+  _id: ObjectId;
+  organizationId?: ObjectId | null;
+  clientCode: string;
+  name: string;
+  status: "Active" | "Inactive";
+  defaultCurrency: CurrencyCode;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface ProjectDocument {
+  _id: ObjectId;
+  organizationId?: ObjectId | null;
+  clientId: ObjectId;
+  name: string;
+  status: "Active" | "On hold" | "Closed";
+  billingCurrency: CurrencyCode;
+  budgetCapHours?: number | null;
+  budgetCapAmount?: number | null;
+  startDate: string | null;
+  endDate: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface TimeEntryDocument {
+  _id: ObjectId;
+  organizationId?: ObjectId | null;
+  consultantId: ObjectId;
+  clientId: ObjectId;
+  projectId: ObjectId;
+  workDate: string;
+  description: string;
+  hours: number;
+  billingClassification: BillingClassification;
+  status: TimeEntryStatus;
+  billingRateSnapshot: number | null;
+  currency: CurrencyCode | null;
+  createdBy: ObjectId;
+  createdAt: Date;
+  updatedAt: Date;
+  submittedAt: Date | null;
+  reviewedAt: Date | null;
+  reviewedBy: ObjectId | null;
+  rejectionReason: string | null;
+}
+export interface ApprovalHistoryDocument {
+  _id: ObjectId;
+  organizationId?: ObjectId | null;
+  timeEntryId: ObjectId;
+  previousStatus: TimeEntryStatus | null;
+  newStatus: TimeEntryStatus;
+  actedBy: ObjectId;
+  rejectionReason: string | null;
+  createdAt: Date;
+}
 export interface AttendanceDocument {
   _id: ObjectId;
   organizationId?: ObjectId | null;
@@ -136,7 +215,13 @@ export type BillingFrequency = "MONTHLY" | "QUARTERLY" | "ANNUALLY";
 
 export type InvoiceStatus = "Draft" | "Sent" | "Paid" | "Overdue" | "Cancelled";
 
-export type ExpenseCategory = "Travel" | "Meals" | "Software" | "Equipment" | "Lodging" | "Other";
+export type ExpenseCategory =
+  | "Travel"
+  | "Meals"
+  | "Software"
+  | "Equipment"
+  | "Lodging"
+  | "Other";
 export type ExpenseStatus = "Draft" | "Submitted" | "Approved" | "Rejected";
 
 export interface ExpenseDocument {
@@ -227,11 +312,16 @@ export async function getMongoDb(): Promise<Db | null> {
   if (!database) {
     if (!connectionPromise) {
       connectionPromise = (async () => {
-        const connectingClient = new MongoClient(uri, { maxPoolSize: 10, serverSelectionTimeoutMS: 5000 });
+        const connectingClient = new MongoClient(uri, {
+          maxPoolSize: 10,
+          serverSelectionTimeoutMS: 5000,
+        });
         client = connectingClient;
         try {
           await connectingClient.connect();
-          const connectedDatabase = connectingClient.db(process.env.MONGODB_DB_NAME || "consultant_utilization_dashboard");
+          const connectedDatabase = connectingClient.db(
+            process.env.MONGODB_DB_NAME || "consultant_utilization_dashboard"
+          );
           database = connectedDatabase;
           return connectedDatabase;
         } catch (error) {
@@ -250,7 +340,8 @@ export async function getMongoDb(): Promise<Db | null> {
     }
     await connectionPromise;
   }
-  if (!database) throw new Error("MongoDB database handle was not initialized.");
+  if (!database)
+    throw new Error("MongoDB database handle was not initialized.");
   if (!indexesReady) indexesReady = ensureIndexes(database);
   await indexesReady;
   return database;
@@ -271,55 +362,149 @@ async function ensureIndexes(db: Db) {
   try {
     await db.collection("users").dropIndex("consultantId_1");
   } catch {}
-  await db.collection("users").updateMany({ consultantId: null }, { $unset: { consultantId: "" } });
-  await db.collection("users").updateMany(
-    { employeeId: { $exists: false } },
-    [{ $set: { employeeId: { $concat: ["NX-", { $toUpper: { $substrBytes: [{ $toString: "$_id" }, 12, 12] } }] } } }],
-  );
+  await db
+    .collection("users")
+    .updateMany({ consultantId: null }, { $unset: { consultantId: "" } });
+  await db
+    .collection("users")
+    .updateMany({ employeeId: { $exists: false } }, [
+      {
+        $set: {
+          employeeId: {
+            $concat: [
+              "NX-",
+              { $toUpper: { $substrBytes: [{ $toString: "$_id" }, 12, 12] } },
+            ],
+          },
+        },
+      },
+    ]);
 
   await Promise.all([
-    db.collection<MongoOrganization>("organizations").createIndexes([{ key: { slug: 1 }, unique: true }, { key: { name: 1 } }]),
-    db.collection<MongoJoinRequest>("organizationJoinRequests").createIndexes([{ key: { organizationId: 1, status: 1 } }, { key: { userId: 1, organizationId: 1 } }, { key: { createdAt: -1 } }]),
-    db.collection<MongoNotification>("notifications").createIndexes([{ key: { recipientUserId: 1, read: 1, createdAt: -1 } }, { key: { organizationId: 1 } }]),
-    db.collection<MongoUser>("users").createIndexes([
-      { key: { openId: 1 }, unique: true },
-      { key: { employeeId: 1 }, unique: true },
-      { key: { email: 1 }, unique: true, sparse: true },
-      { key: { role: 1 } },
-      { key: { consultantId: 1 }, unique: true, partialFilterExpression: { consultantId: { $type: "objectId" } } },
-      { key: { organizationId: 1, membershipStatus: 1 } },
+    db
+      .collection<MongoOrganization>("organizations")
+      .createIndexes([
+        { key: { slug: 1 }, unique: true },
+        { key: { name: 1 } },
+      ]),
+    db
+      .collection<MongoJoinRequest>("organizationJoinRequests")
+      .createIndexes([
+        { key: { organizationId: 1, status: 1 } },
+        { key: { userId: 1, organizationId: 1 } },
+        { key: { createdAt: -1 } },
+      ]),
+    db
+      .collection<MongoNotification>("notifications")
+      .createIndexes([
+        { key: { recipientUserId: 1, read: 1, createdAt: -1 } },
+        { key: { organizationId: 1 } },
+      ]),
+    db
+      .collection<MongoUser>("users")
+      .createIndexes([
+        { key: { openId: 1 }, unique: true },
+        { key: { employeeId: 1 }, unique: true },
+        { key: { email: 1 }, unique: true, sparse: true },
+        { key: { role: 1 } },
+        {
+          key: { consultantId: 1 },
+          unique: true,
+          partialFilterExpression: { consultantId: { $type: "objectId" } },
+        },
+        { key: { organizationId: 1, membershipStatus: 1 } },
+      ]),
+    db
+      .collection<ConsultantDocument>("consultants")
+      .createIndexes([
+        { key: { employeeCode: 1 }, unique: true },
+        { key: { email: 1 }, unique: true },
+        { key: { employmentStatus: 1 } },
+        { key: { organizationId: 1 } },
+      ]),
+    db
+      .collection<ClientDocument>("clients")
+      .createIndexes([
+        { key: { clientCode: 1 }, unique: true },
+        { key: { name: 1 } },
+        { key: { organizationId: 1 } },
+      ]),
+    db
+      .collection<ProjectDocument>("projects")
+      .createIndexes([
+        { key: { clientId: 1, name: 1 }, unique: true },
+        { key: { clientId: 1 } },
+        { key: { organizationId: 1 } },
+      ]),
+    db
+      .collection<TimeEntryDocument>("timeEntries")
+      .createIndexes([
+        { key: { consultantId: 1, workDate: 1 } },
+        { key: { status: 1 } },
+        { key: { projectId: 1, workDate: 1 } },
+        { key: { consultantId: 1, clientId: 1, projectId: 1, workDate: 1 } },
+        { key: { organizationId: 1 } },
+      ]),
+    db
+      .collection<ApprovalHistoryDocument>("timeEntryApprovalHistory")
+      .createIndexes([
+        { key: { timeEntryId: 1, createdAt: -1 } },
+        { key: { actedBy: 1 } },
+        { key: { organizationId: 1 } },
+      ]),
+    db
+      .collection<AttendanceDocument>("attendance")
+      .createIndexes([
+        { key: { organizationId: 1, userId: 1, signOutAt: 1 } },
+        { key: { organizationId: 1, workDate: 1 } },
+        { key: { userId: 1, signInAt: -1 } },
+      ]),
+    db.collection<UserPresenceDocument>("userPresence").createIndexes([
+      { key: { organizationId: 1, userId: 1 }, unique: true },
+      { key: { lastSeenAt: 1 }, expireAfterSeconds: 600 },
     ]),
-    db.collection<ConsultantDocument>("consultants").createIndexes([{ key: { employeeCode: 1 }, unique: true }, { key: { email: 1 }, unique: true }, { key: { employmentStatus: 1 } }, { key: { organizationId: 1 } }]),
-    db.collection<ClientDocument>("clients").createIndexes([{ key: { clientCode: 1 }, unique: true }, { key: { name: 1 } }, { key: { organizationId: 1 } }]),
-    db.collection<ProjectDocument>("projects").createIndexes([{ key: { clientId: 1, name: 1 }, unique: true }, { key: { clientId: 1 } }, { key: { organizationId: 1 } }]),
-    db.collection<TimeEntryDocument>("timeEntries").createIndexes([{ key: { consultantId: 1, workDate: 1 } }, { key: { status: 1 } }, { key: { projectId: 1, workDate: 1 } }, { key: { consultantId: 1, clientId: 1, projectId: 1, workDate: 1 } }, { key: { organizationId: 1 } }]),
-    db.collection<ApprovalHistoryDocument>("timeEntryApprovalHistory").createIndexes([{ key: { timeEntryId: 1, createdAt: -1 } }, { key: { actedBy: 1 } }, { key: { organizationId: 1 } }]),
-    db.collection<AttendanceDocument>("attendance").createIndexes([{ key: { organizationId: 1, userId: 1, signOutAt: 1 } }, { key: { organizationId: 1, workDate: 1 } }, { key: { userId: 1, signInAt: -1 } }]),
-    db.collection<UserPresenceDocument>("userPresence").createIndexes([{ key: { organizationId: 1, userId: 1 }, unique: true }, { key: { lastSeenAt: 1 }, expireAfterSeconds: 600 }]),
-    db.collection("rateLimits").createIndex({ resetAt: 1 }, { expireAfterSeconds: 0 }),
-    db.collection<RetainerDocument>("retainers").createIndexes([{ key: { clientId: 1 } }, { key: { status: 1 } }, { key: { endDate: 1 } }, { key: { organizationId: 1 } }, { key: { clientId: 1, projectId: 1 } }]),
-    db.collection<InvoiceDocument>("invoices").createIndexes([
-      { key: { organizationId: 1, invoiceNumber: 1 }, unique: true },
-      { key: { clientId: 1 } },
-      { key: { status: 1 } },
-      { key: { issueDate: -1 } },
-      { key: { dueDate: 1 } },
-      { key: { organizationId: 1 } },
-    ]),
-    db.collection<ExpenseDocument>("expenses").createIndexes([
-      { key: { organizationId: 1, consultantId: 1, expenseDate: -1 } },
-      { key: { organizationId: 1, projectId: 1 } },
-      { key: { organizationId: 1, status: 1 } },
-    ]),
+    db
+      .collection("rateLimits")
+      .createIndex({ resetAt: 1 }, { expireAfterSeconds: 0 }),
+    db
+      .collection<RetainerDocument>("retainers")
+      .createIndexes([
+        { key: { clientId: 1 } },
+        { key: { status: 1 } },
+        { key: { endDate: 1 } },
+        { key: { organizationId: 1 } },
+        { key: { clientId: 1, projectId: 1 } },
+      ]),
+    db
+      .collection<InvoiceDocument>("invoices")
+      .createIndexes([
+        { key: { organizationId: 1, invoiceNumber: 1 }, unique: true },
+        { key: { clientId: 1 } },
+        { key: { status: 1 } },
+        { key: { issueDate: -1 } },
+        { key: { dueDate: 1 } },
+        { key: { organizationId: 1 } },
+      ]),
+    db
+      .collection<ExpenseDocument>("expenses")
+      .createIndexes([
+        { key: { organizationId: 1, consultantId: 1, expenseDate: -1 } },
+        { key: { organizationId: 1, projectId: 1 } },
+        { key: { organizationId: 1, status: 1 } },
+      ]),
   ]);
 }
 
 export function objectId(value: string) {
-  if (!ObjectId.isValid(value)) throw new Error("A valid MongoDB record id is required.");
+  if (!ObjectId.isValid(value))
+    throw new Error("A valid MongoDB record id is required.");
   return new ObjectId(value);
 }
 
-export function collection<T extends Document>(db: Db, name: string): Collection<T> {
+export function collection<T extends Document>(
+  db: Db,
+  name: string
+): Collection<T> {
   return db.collection<T>(name);
 }
 
@@ -367,7 +552,8 @@ export async function checkMongoHealth(): Promise<MongoHealthStatus> {
     return {
       connected: false,
       latencyMs: Date.now() - start,
-      database: process.env.MONGODB_DB_NAME || "consultant_utilization_dashboard",
+      database:
+        process.env.MONGODB_DB_NAME || "consultant_utilization_dashboard",
       topology: "unknown",
       transactionsSupported: false,
       error: error instanceof Error ? error.message : String(error),
