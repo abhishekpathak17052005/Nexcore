@@ -1,17 +1,7 @@
 import { systemRouter } from "./core/systemRouter";
 import { router } from "./core/trpc";
-import {
-  authRouter,
-  joinRequestsRouter,
-  notificationsRouter,
-  organizationsRouter,
-  usersRouter,
-} from "./routes/authRouter";
-import {
-  expensesRouter,
-  invoicesRouter,
-  retainersRouter,
-} from "./routes/financeRouter";
+import { authRouter, joinRequestsRouter, notificationsRouter, organizationsRouter, usersRouter } from "./routes/authRouter";
+import { expensesRouter, invoicesRouter, retainersRouter } from "./routes/financeRouter";
 import {
   alertsRouter,
   attendanceRouter,

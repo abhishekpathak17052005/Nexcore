@@ -2,24 +2,12 @@ import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { ObjectId } from "mongodb";
 import { appRouter } from "./routers";
-import {
-  requireMongoDb,
-  collection,
-  type MongoOrganization,
-  type MongoUser,
-  type AttendanceDocument,
-  type ClientDocument,
-  type ProjectDocument,
-  type ConsultantDocument,
-} from "./mongo";
+import { requireMongoDb, collection, type MongoOrganization, type MongoUser, type AttendanceDocument, type ClientDocument, type ProjectDocument, type ConsultantDocument } from "./mongo";
 import type { User } from "./types";
 
 const TEST_ORG_ID = new ObjectId().toHexString();
 
-const createTestUser = (
-  role: "admin" | "manager" | "finance" | "consultant",
-  overrides?: Partial<User>
-): User => ({
+const createTestUser = (role: "admin" | "manager" | "finance" | "consultant", overrides?: Partial<User>): User => ({
   id: new ObjectId().toHexString(),
   openId: `test-${role}-${Date.now()}-${Math.random()}`,
   name: `Test ${role}`,
@@ -56,9 +44,7 @@ describe("ERP Workflows: Weekly Grid, Budget Caps, Alerts, Invoicing, Expenses &
 
     testConsultantId = new ObjectId().toHexString();
     adminUser = createTestUser("admin");
-    consultantUser = createTestUser("consultant", {
-      consultantId: testConsultantId,
-    });
+    consultantUser = createTestUser("consultant", { consultantId: testConsultantId });
     supervisorUser = createTestUser("manager");
     financeUser = createTestUser("finance");
 
@@ -71,23 +57,11 @@ describe("ERP Workflows: Weekly Grid, Budget Caps, Alerts, Invoicing, Expenses &
       updatedAt: new Date(),
     });
 
-    const dummyReqRes = {
-      req: { headers: {}, socket: { remoteAddress: "127.0.0.1" } } as any,
-      res: { cookie: () => {}, clearCookie: () => {} } as any,
-    };
+    const dummyReqRes = { req: { headers: {}, socket: { remoteAddress: "127.0.0.1" } } as any, res: { cookie: () => { }, clearCookie: () => { } } as any };
     adminCaller = appRouter.createCaller({ ...dummyReqRes, user: adminUser });
-    consultantCaller = appRouter.createCaller({
-      ...dummyReqRes,
-      user: consultantUser,
-    });
-    supervisorCaller = appRouter.createCaller({
-      ...dummyReqRes,
-      user: supervisorUser,
-    });
-    financeCaller = appRouter.createCaller({
-      ...dummyReqRes,
-      user: financeUser,
-    });
+    consultantCaller = appRouter.createCaller({ ...dummyReqRes, user: consultantUser });
+    supervisorCaller = appRouter.createCaller({ ...dummyReqRes, user: supervisorUser });
+    financeCaller = appRouter.createCaller({ ...dummyReqRes, user: financeUser });
 
     // Seed consultant document
     await collection<ConsultantDocument>(db, "consultants").insertOne({
@@ -154,37 +128,26 @@ describe("ERP Workflows: Weekly Grid, Budget Caps, Alerts, Invoicing, Expenses &
       submitAll: true,
     };
 
-    await expect(
-      consultantCaller.timeEntries.saveWeekly(weeklyInput)
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(consultantCaller.timeEntries.saveWeekly(weeklyInput)).rejects.toMatchObject({ code: "FORBIDDEN" });
     const result = await supervisorCaller.timeEntries.saveWeekly(weeklyInput);
     expect(result.savedCount).toBe(2);
     expect(result.submittedCount).toBe(2);
 
     // Verify entries exist and are in Submitted state
-    const list = await consultantCaller.timeEntries.list({
-      projectId: testProject.id,
-      page: 1,
-      pageSize: 10,
-    });
+    const list = await consultantCaller.timeEntries.list({ projectId: testProject.id, page: 1, pageSize: 10 });
     expect(list.total).toBe(2);
     expect(list.items[0]?.status).toBe("Submitted");
   });
 
   it("Project Budget Caps: computes live burn percentages and status alerts", async () => {
     // Approve the 14 hours of work using an administrator distinct from the creator.
-    const list = await supervisorCaller.timeEntries.list({
-      projectId: testProject.id,
-      status: "Submitted",
-      page: 1,
-      pageSize: 10,
-    });
+    const list = await supervisorCaller.timeEntries.list({ projectId: testProject.id, status: "Submitted", page: 1, pageSize: 10 });
     for (const item of list.items) {
       await adminCaller.timeEntries.approve({ id: item.id });
     }
 
     const summaries = await adminCaller.projects.budgetSummaries();
-    const projectSummary = summaries.find(s => s.projectId === testProject.id);
+    const projectSummary = summaries.find((s) => s.projectId === testProject.id);
 
     expect(projectSummary).toBeDefined();
     expect(projectSummary?.approvedBillableHours).toBe(14);
@@ -244,18 +207,12 @@ describe("ERP Workflows: Weekly Grid, Budget Caps, Alerts, Invoicing, Expenses &
     expect(expense.amount).toBe(450.75);
 
     // Submit expense
-    const submitted = await consultantCaller.expenses.submit({
-      id: expense.id,
-    });
+    const submitted = await consultantCaller.expenses.submit({ id: expense.id });
     expect(submitted.status).toBe("Submitted");
 
     // Consultant and Admin cannot approve consultant expenses -> MUST FAIL!
-    await expect(
-      consultantCaller.expenses.approve({ id: expense.id })
-    ).rejects.toThrow();
-    await expect(
-      adminCaller.expenses.approve({ id: expense.id })
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(consultantCaller.expenses.approve({ id: expense.id })).rejects.toThrow();
+    await expect(adminCaller.expenses.approve({ id: expense.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
 
     // Finance approves expense -> SUCCEEDS!
     const approved = await financeCaller.expenses.approve({ id: expense.id });
@@ -271,8 +228,8 @@ describe("ERP Workflows: Weekly Grid, Budget Caps, Alerts, Invoicing, Expenses &
   // Consultant Work Options & Financial Redaction
   it("Consultant Portal Scoping: provides active project options without budget caps", async () => {
     const options = await consultantCaller.timeEntries.workOptions();
-    const matchedClient = options.clients.find(c => c.id === testClient.id);
-    const matchedProject = options.projects.find(p => p.id === testProject.id);
+    const matchedClient = options.clients.find((c) => c.id === testClient.id);
+    const matchedProject = options.projects.find((p) => p.id === testProject.id);
 
     expect(matchedClient).toBeDefined();
     expect(matchedProject).toBeDefined();
@@ -280,21 +237,15 @@ describe("ERP Workflows: Weekly Grid, Budget Caps, Alerts, Invoicing, Expenses &
     expect(matchedProject?.budgetCapAmount).toBeNull();
 
     // Financial client/project lists remain forbidden
-    await expect(consultantCaller.clients.list()).rejects.toMatchObject({
-      code: "FORBIDDEN",
-    });
-    await expect(consultantCaller.projects.list()).rejects.toMatchObject({
-      code: "FORBIDDEN",
-    });
+    await expect(consultantCaller.clients.list()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(consultantCaller.projects.list()).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
   it("Attendance: surfaces open sessions across UTC day rollover and live online presence for admins", async () => {
     const db = await requireMongoDb();
     const orgOid = new ObjectId(TEST_ORG_ID);
     const now = new Date();
-    const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000)
-      .toISOString()
-      .slice(0, 10);
+    const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const adminOid = new ObjectId(adminUser.id);
     const consultantOid = new ObjectId(consultantUser.id);
 
@@ -352,46 +303,25 @@ describe("ERP Workflows: Weekly Grid, Budget Caps, Alerts, Invoicing, Expenses &
       await consultantCaller.presence.heartbeat();
 
       const statuses = await adminCaller.attendance.organizationStatus();
-      const consultantRow = statuses.find(
-        row => row.userId === consultantUser.id
-      );
+      const consultantRow = statuses.find((row) => row.userId === consultantUser.id);
       expect(consultantRow).toBeDefined();
       expect(consultantRow?.isSignedIn).toBe(true);
       expect(consultantRow?.isOnline).toBe(true);
       expect(consultantRow?.consultantId).toBe(testConsultantId);
       expect(consultantRow?.todayMinutes).toBeGreaterThanOrEqual(119);
 
-      const financeSummary =
-        await financeCaller.attendance.organizationBillableSummary({
-          from: yesterday,
-          to: yesterday,
-        });
-      expect(financeSummary).toContainEqual(
-        expect.objectContaining({
-          consultantId: testConsultantId,
-          totalBillableMinutes: expect.any(Number),
-        })
-      );
-      await expect(
-        supervisorCaller.attendance.organizationBillableSummary({
-          from: yesterday,
-          to: yesterday,
-        })
-      ).rejects.toMatchObject({ code: "FORBIDDEN" });
-      await expect(
-        consultantCaller.attendance.organizationStatus()
-      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      const financeSummary = await financeCaller.attendance.organizationBillableSummary({ from: yesterday, to: yesterday });
+      expect(financeSummary).toContainEqual(expect.objectContaining({
+        consultantId: testConsultantId,
+        totalBillableMinutes: expect.any(Number),
+      }));
+      await expect(supervisorCaller.attendance.organizationBillableSummary({ from: yesterday, to: yesterday })).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(consultantCaller.attendance.organizationStatus()).rejects.toMatchObject({ code: "FORBIDDEN" });
     } finally {
       await Promise.all([
-        collection<MongoUser>(db, "users").deleteMany({
-          _id: { $in: [adminOid, consultantOid] },
-        }),
-        collection<AttendanceDocument>(db, "attendance").deleteMany({
-          userId: { $in: [adminOid, consultantOid] },
-        }),
-        db
-          .collection("userPresence")
-          .deleteMany({ userId: { $in: [adminOid, consultantOid] } }),
+        collection<MongoUser>(db, "users").deleteMany({ _id: { $in: [adminOid, consultantOid] } }),
+        collection<AttendanceDocument>(db, "attendance").deleteMany({ userId: { $in: [adminOid, consultantOid] } }),
+        db.collection("userPresence").deleteMany({ userId: { $in: [adminOid, consultantOid] } }),
       ]);
     }
   });
