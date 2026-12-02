@@ -2064,7 +2064,8 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                       }
                       style={{
                         width: "100%",
-                        padding: "11px 14px",
+                        height: "44px",
+                        padding: "0 14px",
                         background: "#F8FAFC",
                         color: "#0F172A",
                         border: "1px solid #CBD5E1",

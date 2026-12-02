@@ -818,20 +818,20 @@ export async function listTimeEntries(
           ...entry,
           clientReference: client
             ? {
-                id: id(client._id),
-                name: client.name,
-                status: client.status,
-                defaultCurrency: client.defaultCurrency,
-              }
+              id: id(client._id),
+              name: client.name,
+              status: client.status,
+              defaultCurrency: client.defaultCurrency,
+            }
             : null,
           projectReference: project
             ? {
-                id: id(project._id),
-                clientId: id(project.clientId),
-                name: project.name,
-                status: project.status,
-                billingCurrency: project.billingCurrency,
-              }
+              id: id(project._id),
+              clientId: id(project.clientId),
+              name: project.name,
+              status: project.status,
+              billingCurrency: project.billingCurrency,
+            }
             : null,
         };
       }),
@@ -1810,9 +1810,9 @@ export async function getAttendanceStatus(actor: User) {
     openSession: openSession ? serializeAttendance(openSession) : null,
     openSessionMinutes: openSession
       ? Math.max(
-          0,
-          Math.floor((now.getTime() - openSession.signInAt.getTime()) / 60000)
-        )
+        0,
+        Math.floor((now.getTime() - openSession.signInAt.getTime()) / 60000)
+      )
       : 0,
     todayMinutes: sumAttendanceMinutesInRange(
       todaySessions,
@@ -1898,21 +1898,21 @@ export async function listOrganizationAttendance(actor: User) {
   const [rows, presenceRows, billableTotals] = await Promise.all([
     userIds.length > 0
       ? collection<AttendanceDocument>(db, "attendance")
-          .find({
-            userId: { $in: userIds },
-            signInAt: { $lt: tomorrowStart },
-            $or: [{ signOutAt: null }, { signOutAt: { $gt: todayStart } }],
-          })
-          .sort({ signInAt: -1 })
-          .toArray()
+        .find({
+          userId: { $in: userIds },
+          signInAt: { $lt: tomorrowStart },
+          $or: [{ signOutAt: null }, { signOutAt: { $gt: todayStart } }],
+        })
+        .sort({ signInAt: -1 })
+        .toArray()
       : Promise.resolve([] as AttendanceDocument[]),
     userIds.length > 0
       ? collection<UserPresenceDocument>(db, "userPresence")
-          .find({
-            userId: { $in: userIds },
-            lastSeenAt: { $gte: presenceCutoff },
-          })
-          .toArray()
+        .find({
+          userId: { $in: userIds },
+          lastSeenAt: { $gte: presenceCutoff },
+        })
+        .toArray()
       : Promise.resolve([] as UserPresenceDocument[]),
     collection<TimeEntryDocument>(db, "timeEntries")
       .aggregate<{
@@ -1983,7 +1983,7 @@ export async function listOrganizationAttendance(actor: User) {
           : 0,
         approvedBillableHours: account.consultantId
           ? (billableByConsultant.get(account.consultantId)
-              ?.approvedBillableHours ?? 0)
+            ?.approvedBillableHours ?? 0)
           : 0,
       };
     })
