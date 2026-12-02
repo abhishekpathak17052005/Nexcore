@@ -16,16 +16,10 @@ import {
 import type { User } from "./types";
 import { assertOrganizationScope, assertPermission, orgFilter } from "./authorization";
 import { canViewFinancialData } from "./financialAccess";
-
-function id(value: ObjectId): string {
-  return value.toHexString();
-}
+import { idToString as id, parseRecordId } from "./dbHelpers";
 
 export function recordId(value: string): ObjectId {
-  if (!ObjectId.isValid(value)) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "A valid record identifier is required." });
-  }
-  return new ObjectId(value);
+  return parseRecordId(value);
 }
 
 export interface InvoiceItemDto {

@@ -1,7 +1,7 @@
 import { COOKIE_NAME } from "@shared/const";
-import { getSessionCookieOptions } from "./_core/cookies";
-import { systemRouter } from "./_core/systemRouter";
-import { adminProcedure, permissionProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import { getSessionCookieOptions } from "./core/cookies";
+import { systemRouter } from "./core/systemRouter";
+import { adminProcedure, permissionProcedure, protectedProcedure, publicProcedure, router } from "./core/trpc";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import * as erp from "./erpDb";
@@ -35,10 +35,10 @@ import {
 } from "./db";
 import { normalizeEmail, verifyPassword } from "./password";
 import { clearDistributedRateLimit, consumeRateLimit } from "./rateLimiter";
-import { sdk } from "./_core/sdk";
+import { session } from "./core/session";
 import { createHash, randomInt, randomBytes } from "node:crypto";
 import { consumePasswordReset, consumePasswordResetForUser, savePasswordReset } from "./db";
-import nodemailer from "nodemailer";
+import { sendPasswordChangeCodeEmail, sendPasswordResetEmail } from "./email";
 
 const currency = z.enum(["USD", "EUR", "GBP", "INR"]);
 const employmentStatus = z.enum(["Active", "On leave", "Inactive"]);
@@ -204,7 +204,7 @@ export const appRouter = router({
           membershipStatus: "active",
         });
 
-        const token = await sdk.createSessionToken(user.openId, { name: user.name || user.email || "" });
+        const token = await session.createSessionToken(user.openId, { name: user.name || user.email || "" });
         const cookieOptions = getSessionCookieOptions(ctx.req);
         ctx.res.cookie(COOKIE_NAME, token, cookieOptions);
 
@@ -255,7 +255,7 @@ export const appRouter = router({
           creatorUserId: user.id,
         });
 
-        const token = await sdk.createSessionToken(user.openId, { name: user.name || user.email || "" });
+        const token = await session.createSessionToken(user.openId, { name: user.name || user.email || "" });
         const cookieOptions = getSessionCookieOptions(ctx.req);
         ctx.res.cookie(COOKIE_NAME, token, cookieOptions);
 
@@ -311,7 +311,7 @@ export const appRouter = router({
           }
         }
 
-        const token = await sdk.createSessionToken(user.openId, { name: user.name || user.email || "" });
+        const token = await session.createSessionToken(user.openId, { name: user.name || user.email || "" });
         const cookieOptions = getSessionCookieOptions(ctx.req);
         ctx.res.cookie(COOKIE_NAME, token, cookieOptions);
 
@@ -348,7 +348,7 @@ export const appRouter = router({
 
         await clearDistributedRateLimit(rateLimitKey);
 
-        const token = await sdk.createSessionToken(user.openId, { name: user.name || user.email || "" });
+        const token = await session.createSessionToken(user.openId, { name: user.name || user.email || "" });
         const cookieOptions = getSessionCookieOptions(ctx.req);
         ctx.res.cookie(COOKIE_NAME, token, cookieOptions);
 
@@ -381,155 +381,20 @@ export const appRouter = router({
           console.info("[Password Reset] Skipped email delivery: no active password account matched the requested email.");
           return { success: true, delivery: consoleOtp ? "console" : "email" } as const;
         }
-        {
-          const token = consoleOtp ? String(randomInt(100000, 1000000)) : randomBytes(32).toString("hex");
-          const tokenHash = createHash("sha256").update(token).digest("hex");
-          await savePasswordReset(user._id.toHexString(), tokenHash, new Date(Date.now() + (consoleOtp ? 15 : 60) * 60 * 1000));
-          if (consoleOtp) {
-            const maskedEmail = normalizedEmail.replace(/^(.).+(@.*)$/, "$1***$2");
-            console.info(`[Password Reset] OTP for ${maskedEmail}: ${token} (expires in 15 minutes)`);
-            return { success: true, delivery: "console" } as const;
-          }
-          const apiKey = process.env.RESEND_API_KEY?.trim();
-          const from = (process.env.AUTH_EMAIL_FROM || process.env.RESEND_FROM_EMAIL || "NEXCORE <onboarding@resend.dev>").trim();
-          const originHeader = typeof ctx.req.headers.origin === "string" ? ctx.req.headers.origin : "";
-          const appUrl = (process.env.APP_URL || process.env.FRONTEND_URL || originHeader || "").replace(/\/$/, "");
-          const hasCustomSmtp = Boolean(process.env.SMTP_HOST?.trim() && process.env.SMTP_USER?.trim() && process.env.SMTP_PASS?.trim());
-          if ((!apiKey && !hasCustomSmtp) || !from || !appUrl) {
-            throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Password reset email is not configured." });
-          }
-          const resetUrl = `${appUrl}/?resetToken=${encodeURIComponent(token)}`;
-          const html = `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Reset your NEXCORE password</title>
-</head>
-<body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #F7F9F8; color: #10201D;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #F7F9F8; padding: 40px 20px;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width: 600px; background-color: #FFFFFF; border-radius: 16px; box-shadow: 0 4px 16px rgba(7, 27, 24, 0.08); overflow: hidden;">
-          <!-- Header -->
-          <tr>
-            <td style="background: linear-gradient(135deg, #071B18 0%, #0B2F28 100%); padding: 40px 40px 32px; text-align: center;">
-              <div style="width: 48px; height: 48px; margin: 0 auto 16px; background-color: #0FA968; border-radius: 12px; display: flex; align-items: center; justify-content: center;">
-                <span style="font-size: 24px; font-weight: 800; color: #FFFFFF; letter-spacing: 0.15em;">N</span>
-              </div>
-              <h1 style="margin: 0; font-size: 24px; font-weight: 750; color: #FFFFFF; letter-spacing: 0.12em;">NEXCORE</h1>
-              <p style="margin: 8px 0 0; font-size: 11px; font-weight: 600; color: #7FD4B5; letter-spacing: 0.08em; text-transform: uppercase;">Operations OS</p>
-            </td>
-          </tr>
-          
-          <!-- Content -->
-          <tr>
-            <td style="padding: 48px 40px;">
-              <h2 style="margin: 0 0 16px; font-size: 20px; font-weight: 700; color: #071B18;">Reset Your Password</h2>
-              <p style="margin: 0 0 24px; font-size: 15px; line-height: 1.6; color: #10201D;">We received a request to reset your NEXCORE password. Click the button below to choose a new password:</p>
-              
-              <!-- Button -->
-              <table role="presentation" cellpadding="0" cellspacing="0" style="margin: 32px 0;">
-                <tr>
-                  <td style="border-radius: 10px; background-color: #0FA968;">
-                    <a href="${resetUrl}" style="display: inline-block; padding: 14px 32px; font-size: 14px; font-weight: 650; color: #FFFFFF; text-decoration: none; border-radius: 10px;">Reset Password</a>
-                  </td>
-                </tr>
-              </table>
-              
-              <p style="margin: 24px 0 8px; font-size: 13px; line-height: 1.6; color: #6B7C78;">Or copy and paste this link into your browser:</p>
-              <p style="margin: 0 0 24px; padding: 12px 16px; background-color: #F8FBF9; border: 1px solid #E0EBE5; border-radius: 8px; font-size: 12px; color: #0FA968; word-break: break-all;">${resetUrl}</p>
-              
-              <!-- Security Notice -->
-              <div style="margin-top: 32px; padding: 16px; background-color: #FFF9F5; border-left: 3px solid #F79009; border-radius: 8px;">
-                <p style="margin: 0; font-size: 13px; font-weight: 600; color: #7A6651;"><strong>⚠️ Security Notice</strong></p>
-                <p style="margin: 8px 0 0; font-size: 13px; line-height: 1.5; color: #7A6651;">This link expires in 1 hour. If you did not request a password reset, please ignore this email or contact your administrator if you have concerns.</p>
-              </div>
-            </td>
-          </tr>
-          
-          <!-- Footer -->
-          <tr>
-            <td style="padding: 24px 40px; background-color: #F8FBF9; border-top: 1px solid #E8F0EB; text-align: center;">
-              <p style="margin: 0 0 8px; font-size: 12px; color: #6B9B88; font-weight: 500;">NEXCORE Operations OS</p>
-              <p style="margin: 0; font-size: 11px; color: #8FB5A3;">Consulting operations & billing workspace</p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
 
-          let sentViaResend = false;
-          let resendStatus: number | null = null;
-          let resendErrorDetail: string | undefined;
-
-          if (apiKey) {
-            const response = await fetch("https://api.resend.com/emails", {
-              method: "POST",
-              headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-              signal: AbortSignal.timeout(10000),
-              body: JSON.stringify({
-                from,
-                to: [user.email],
-                subject: "Reset your NEXCORE password",
-                html,
-              }),
-            });
-            if (response.ok) {
-              sentViaResend = true;
-            } else {
-              resendStatus = response.status;
-              const providerError = await response.json().catch(() => null) as { name?: string; message?: string } | null;
-              resendErrorDetail = providerError?.message?.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]").slice(0, 300);
-              console.error("Password reset email delivery via Resend failed", {
-                status: response.status,
-                code: providerError?.name ?? "unknown",
-                detail: resendErrorDetail,
-              });
-            }
-          }
-
-          if (!sentViaResend && hasCustomSmtp) {
-            try {
-              const smtpHost = process.env.SMTP_HOST!.trim();
-              const smtpPort = Number(process.env.SMTP_PORT || 465);
-              const transporter = nodemailer.createTransport({
-                host: smtpHost,
-                port: smtpPort,
-                secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === "true" : smtpPort === 465,
-                auth: { user: process.env.SMTP_USER!.trim(), pass: process.env.SMTP_PASS!.trim() },
-                connectionTimeout: 10000,
-                greetingTimeout: 10000,
-                socketTimeout: 15000,
-              });
-              await transporter.sendMail({
-                from,
-                to: user.email,
-                subject: "Reset your NEXCORE password",
-                html,
-              });
-              transporter.close();
-              sentViaResend = true;
-            } catch (smtpError) {
-              console.error("Password reset SMTP delivery failed", smtpError instanceof Error ? smtpError.message.slice(0, 200) : "unknown error");
-            }
-          }
-
-          if (!sentViaResend) {
-            if (resendStatus === 403) {
-              throw new TRPCError({
-                code: "FORBIDDEN",
-                message: "Resend rejected this email. Verify the sender domain and API key permissions. The Resend test sender can only deliver to allowed test recipients; configure AUTH_EMAIL_FROM with an address on your verified domain (or SMTP_HOST/SMTP_USER/SMTP_PASS) for regular delivery.",
-              });
-            }
-            throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Could not send the password reset email. Please try again later." });
-          }
+        const token = consoleOtp ? String(randomInt(100000, 1000000)) : randomBytes(32).toString("hex");
+        const tokenHash = createHash("sha256").update(token).digest("hex");
+        await savePasswordReset(user._id.toHexString(), tokenHash, new Date(Date.now() + (consoleOtp ? 15 : 60) * 60 * 1000));
+        if (consoleOtp) {
+          const maskedEmail = normalizedEmail.replace(/^(.).+(@.*)$/, "$1***$2");
+          console.info(`[Password Reset] OTP for ${maskedEmail}: ${token} (expires in 15 minutes)`);
+          return { success: true, delivery: "console" } as const;
         }
-        return { success: true, delivery: consoleOtp ? "console" : "email" } as const;
+
+        const originHeader = typeof ctx.req.headers.origin === "string" ? ctx.req.headers.origin : "";
+        const appUrl = process.env.APP_URL || process.env.FRONTEND_URL || originHeader || "";
+        await sendPasswordResetEmail({ to: user.email, appUrl, token });
+        return { success: true, delivery: "email" } as const;
       }),
     resetPassword: publicProcedure
       .input(z.object({
@@ -563,94 +428,7 @@ export const appRouter = router({
         return { success: true, delivery: "console" } as const;
       }
 
-      const apiKey = process.env.RESEND_API_KEY;
-      const from = process.env.AUTH_EMAIL_FROM || process.env.RESEND_FROM_EMAIL || "NEXCORE <onboarding@resend.dev>";
-      const host = process.env.SMTP_HOST || "smtp.resend.com";
-      const port = Number(process.env.SMTP_PORT || 465);
-      const smtpUser = process.env.SMTP_USER || "resend";
-      const smtpPassword = process.env.SMTP_PASS || apiKey;
-      if (!smtpPassword || !from || !Number.isInteger(port) || port < 1 || port > 65535) {
-        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Password email delivery is not configured." });
-      }
-      try {
-        const transporter = nodemailer.createTransport({
-          host,
-          port,
-          secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === "true" : port === 465,
-          auth: { user: smtpUser, pass: smtpPassword },
-          connectionTimeout: 10000,
-          greetingTimeout: 10000,
-          socketTimeout: 15000,
-        });
-        await transporter.sendMail({
-          from,
-          to: email,
-          subject: "Your NEXCORE password change code",
-          text: `Your password change code is ${code}. It expires in 10 minutes. If you did not request this code, you can ignore this email.`,
-          html: `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Your NEXCORE verification code</title>
-</head>
-<body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #F7F9F8; color: #10201D;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #F7F9F8; padding: 40px 20px;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width: 600px; background-color: #FFFFFF; border-radius: 16px; box-shadow: 0 4px 16px rgba(7, 27, 24, 0.08); overflow: hidden;">
-          <!-- Header -->
-          <tr>
-            <td style="background: linear-gradient(135deg, #071B18 0%, #0B2F28 100%); padding: 40px 40px 32px; text-align: center;">
-              <div style="width: 48px; height: 48px; margin: 0 auto 16px; background-color: #0FA968; border-radius: 12px; display: flex; align-items: center; justify-content: center;">
-                <span style="font-size: 24px; font-weight: 800; color: #FFFFFF; letter-spacing: 0.15em;">N</span>
-              </div>
-              <h1 style="margin: 0; font-size: 24px; font-weight: 750; color: #FFFFFF; letter-spacing: 0.12em;">NEXCORE</h1>
-              <p style="margin: 8px 0 0; font-size: 11px; font-weight: 600; color: #7FD4B5; letter-spacing: 0.08em; text-transform: uppercase;">Operations OS</p>
-            </td>
-          </tr>
-          
-          <!-- Content -->
-          <tr>
-            <td style="padding: 48px 40px; text-align: center;">
-              <h2 style="margin: 0 0 16px; font-size: 20px; font-weight: 700; color: #071B18;">Password Change Code</h2>
-              <p style="margin: 0 0 32px; font-size: 15px; line-height: 1.6; color: #10201D;">Enter this verification code to complete your password change:</p>
-              
-              <!-- Code Display -->
-              <div style="margin: 32px 0; padding: 24px; background: linear-gradient(135deg, #E8F7F0 0%, #F0F9F5 100%); border: 2px solid #0FA968; border-radius: 12px;">
-                <p style="margin: 0; font-size: 38px; font-weight: 800; color: #0FA968; letter-spacing: 12px; font-variant-numeric: tabular-nums;">${code}</p>
-              </div>
-              
-              <p style="margin: 24px 0 0; font-size: 13px; line-height: 1.6; color: #6B7C78;">This code is valid for <strong style="color: #071B18;">10 minutes</strong>.</p>
-              
-              <!-- Security Notice -->
-              <div style="margin-top: 32px; padding: 16px; background-color: #FFF9F5; border-left: 3px solid #F79009; border-radius: 8px; text-align: left;">
-                <p style="margin: 0; font-size: 13px; font-weight: 600; color: #7A6651;"><strong>⚠️ Security Notice</strong></p>
-                <p style="margin: 8px 0 0; font-size: 13px; line-height: 1.5; color: #7A6651;">If you did not request this code, please ignore this email or contact your administrator immediately if you have concerns about your account security.</p>
-              </div>
-            </td>
-          </tr>
-          
-          <!-- Footer -->
-          <tr>
-            <td style="padding: 24px 40px; background-color: #F8FBF9; border-top: 1px solid #E8F0EB; text-align: center;">
-              <p style="margin: 0 0 8px; font-size: 12px; color: #6B9B88; font-weight: 500;">NEXCORE Operations OS</p>
-              <p style="margin: 0; font-size: 11px; color: #8FB5A3;">Consulting operations & billing workspace</p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`,
-        });
-        transporter.close();
-      } catch (error) {
-        console.error("Password change SMTP delivery failed", error instanceof Error ? error.message.slice(0, 200) : "unknown error");
-        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Could not send the verification code. Check your SMTP settings and try again." });
-      }
+      await sendPasswordChangeCodeEmail({ to: email, code });
       return { success: true, delivery: "email" } as const;
     }),
     changePasswordWithCode: protectedProcedure
@@ -1103,110 +881,6 @@ export const appRouter = router({
       .mutation(({ ctx, input }) => expenseDb.deleteExpense(input.id, ctx.user)),
     metrics: permissionProcedure("time.read")
       .query(({ ctx }) => expenseDb.getExpenseMetrics(ctx.user)),
-  }),
-  ai: router({
-    chat: protectedProcedure
-      .input(
-        z.object({
-          messages: z.array(
-            z.object({
-              role: z.enum(["system", "user", "assistant"]),
-              content: z.string(),
-            })
-          ),
-        })
-      )
-      .mutation(async ({ ctx, input }) => {
-        const isConsultant = ctx.user.role === "consultant";
-        const [metrics, expenseMetrics, alerts, budgetSummaries, consultants] = await Promise.all([
-          erp.timeEntryMetrics({}, ctx.user).catch(() => null),
-          expenseDb.getExpenseMetrics(ctx.user).catch(() => null),
-          isConsultant ? Promise.resolve([]) : erp.getOperationalAlerts(ctx.user).catch(() => []),
-          isConsultant ? Promise.resolve([]) : erp.listProjectBudgetSummaries(ctx.user).catch(() => []),
-          erp.listConsultants(ctx.user).catch(() => []),
-        ]);
-
-        const lastUserMessage = input.messages[input.messages.length - 1]?.content?.toLowerCase() ?? "";
-
-        // 1. Attempt LLM invocation if credentials exist
-        try {
-          const { invokeLLM } = await import("./_core/llm");
-          const systemPrompt = isConsultant
-            ? `You are NEXCORE Assistant, a helpful personal productivity assistant for consultant ${ctx.user.name ?? "team member"}.
-Only discuss this consultant's own personal hours, utilization, timesheets, and expenses. Never expose organization-wide financials, project budget caps, or other consultants' records.
-Personal Context:
-- Approved Billable Hours: ${metrics?.approvedBillableHours ?? 0}
-- Approved Non-Billable Hours: ${metrics?.approvedNonBillableHours ?? 0}
-- Pending Timesheets Awaiting Supervisor Review: ${metrics?.pendingApproval ?? 0}
-- Personal Expense Claims: ${expenseMetrics?.totalCount ?? 0} (${expenseMetrics?.pendingReview ?? 0} pending review)
-
-Provide concise, helpful guidance using markdown lists.`
-            : `You are NEXCORE Practice Copilot, an AI operations specialist for a professional consulting services firm.
-Current Organization Context:
-- Active Consultants: ${consultants.filter(c => c.employmentStatus === "Active").length}
-- Approved Billable Hours: ${metrics?.approvedBillableHours ?? 0}
-- Approved Non-Billable Hours: ${metrics?.approvedNonBillableHours ?? 0}
-- Pending Approvals in Queue: ${metrics?.pendingApproval ?? 0}
-- Active Operational Alerts: ${alerts.length}
-- Projects Monitored: ${budgetSummaries.length}
-Projects at or approaching budget cap: ${budgetSummaries.filter(b => b.status !== "NORMAL").map(b => `${b.name} (${b.status})`).join(", ") || "None"}
-
-Provide precise, professional, actionable, and executive-ready consulting practice guidance. Use markdown tables and lists where appropriate.`;
-
-          const response = await invokeLLM({
-            messages: [
-              { role: "system", content: systemPrompt },
-              ...input.messages.map(m => ({ role: m.role as any, content: m.content })),
-            ],
-          });
-
-          const choice = response.choices?.[0]?.message?.content;
-          if (choice && typeof choice === "string") {
-            return choice;
-          }
-        } catch {
-          // Fall through to deterministic intelligence engine
-        }
-
-        // 2. Intelligent Deterministic Fallback Engine
-        if (isConsultant) {
-          if (lastUserMessage.includes("utilization") || lastUserMessage.includes("billable") || lastUserMessage.includes("hour")) {
-            return `### 📊 My Utilization Summary\n\n- **Approved Billable Hours:** ${metrics?.approvedBillableHours ?? 0} hrs\n- **Approved Non-Billable Hours:** ${metrics?.approvedNonBillableHours ?? 0} hrs\n- **Awaiting Supervisor Approval:** ${metrics?.pendingApproval ?? 0} entries\n\n*Tip:* Open **Utilization** or **Timesheets** to view your weekly breakdown.`;
-          }
-
-          if (lastUserMessage.includes("expense") || lastUserMessage.includes("claim") || lastUserMessage.includes("reimburs")) {
-            return `### 💳 My Expense Claims\n\n- **Total Submitted/Logged Claims:** ${expenseMetrics?.totalCount ?? 0}\n- **Pending Supervisor Review:** ${expenseMetrics?.pendingReview ?? 0}\n- **Approved Reimbursable Total:** $${(expenseMetrics?.reimbursableTotal ?? 0).toFixed(2)}\n\n*Tip:* You can record new expenses and attach receipts on the **Expenses** page.`;
-          }
-
-          if (lastUserMessage.includes("timesheet") || lastUserMessage.includes("draft") || lastUserMessage.includes("pending") || lastUserMessage.includes("approval")) {
-            return `### ⏱️ My Timesheet Status\n\n- **Submitted Entries Awaiting Review:** ${metrics?.pendingApproval ?? 0}\n\nOpen **Timesheets** to complete any Draft hours in your Weekly Grid and submit them for supervisor approval.`;
-          }
-
-          return `Hello ${ctx.user.name ?? "there"}! I am your **NEXCORE Personal Assistant**.\n\nI can help you check:\n- **My Utilization & Hours**: View approved billable and non-billable hours.\n- **My Timesheets**: Check submitted entries awaiting review.\n- **My Expenses**: Track reimbursable claims and approval status.\n\nWhat would you like to check?`;
-        }
-
-        if (lastUserMessage.includes("utilization") || lastUserMessage.includes("billable")) {
-          return `### 📊 Practice Utilization Intelligence\n\n- **Approved Billable Hours:** ${metrics?.approvedBillableHours ?? 0} hrs\n- **Non-Billable Hours:** ${metrics?.approvedNonBillableHours ?? 0} hrs\n- **Active Practitioners:** ${consultants.filter(c => c.employmentStatus === "Active").length}\n\n*Guidance:* Check the **Utilization** dashboard for consultant heatmaps and capacity distribution.`;
-        }
-
-        if (lastUserMessage.includes("budget") || lastUserMessage.includes("cap")) {
-          const flagged = budgetSummaries.filter(b => b.status !== "NORMAL");
-          if (flagged.length === 0) {
-            return `### 🛡️ Project Budget Governance\n\nAll **${budgetSummaries.length} monitored projects** are currently operating safely within their contracted hours and monetary caps (<80% burn rate).`;
-          }
-          return `### ⚠️ Budget Cap Advisory\n\nThere are **${flagged.length} projects** requiring attention:\n\n${flagged.map(b => `- **${b.name}**: ${b.status === "EXCEEDED" ? "🔴 Limit Exceeded" : "🟡 Approaching Cap (≥80%)"} (${b.approvedBillableHours}h logged)`).join("\n")}\n\nReview them in **Clients & Projects** or the **Alert Center**.`;
-        }
-
-        if (lastUserMessage.includes("approval") || lastUserMessage.includes("queue") || lastUserMessage.includes("pending")) {
-          return `### ⏱️ Timesheet Review Queue\n\n- **Pending Review:** ${metrics?.pendingApproval ?? 0} submitted timesheets.\n- **Governance Policy:** Anti-self-approval is strictly enforced across all workflows.\n\nYou can review and approve batches in the **Approvals** queue.`;
-        }
-
-        if (lastUserMessage.includes("alert") || lastUserMessage.includes("governance")) {
-          return `### 🚨 Operational Governance Status\n\nCurrently tracking **${alerts.length} active alerts** across project budgets, review queue latency, and retainer contract ceilings.\n\nOpen the **Operational Alert Center** for full details and 1-click remediation.`;
-        }
-
-        return `Hello ${ctx.user.name ?? "there"}! I am your **NEXCORE Practice Copilot**.\n\nI can assist you with:\n- **Utilization Analysis**: Billable vs non-billable ratio and capacity.\n- **Budget Cap Alerts**: Projects approaching or exceeding contracted limits.\n- **Approval Queue**: Reviewing pending timesheets awaiting supervisor action.\n- **Expense Governance**: Tracking project disbursements and reimbursable spend.\n\nHow can I help your consulting operations today?`;
-      }),
   }),
 });
 

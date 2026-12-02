@@ -11,7 +11,6 @@ import {
   CheckCircle2,
   Lock,
   ArrowRight,
-  Sparkles,
   Building,
   Building2,
   KeyRound,
@@ -336,7 +335,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
       <section className="landing-hero">
         <div className="hero-content">
           <div className="hero-pill">
-            <Sparkles size={14} className="text-blue-600" />
+            <Building2 size={14} className="text-blue-600" />
             <span>Consultant Operations Platform</span>
           </div>
 

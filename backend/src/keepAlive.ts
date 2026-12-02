@@ -150,7 +150,7 @@ export function startKeepAliveScheduler(env: NodeJS.ProcessEnv = process.env): K
   timer.unref();
 
   console.log(
-    `[NEXOR Keep-Alive] Active every ${intervalMinutes}m for ${state.targets.map((t) => t.url).join(", ")}`,
+    `[Nexcore Keep-Alive] Active every ${intervalMinutes}m for ${state.targets.map((t) => t.url).join(", ")}`,
   );
 
   return getKeepAliveStatus();

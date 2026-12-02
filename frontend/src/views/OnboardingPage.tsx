@@ -16,7 +16,6 @@ import {
   PlusCircle,
   Search,
   ShieldCheck,
-  Sparkles,
   Users,
 } from "lucide-react";
 
@@ -608,7 +607,7 @@ export function OnboardingPage() {
                     </>
                   ) : (
                     <>
-                      <Sparkles size={16} />
+                      <ShieldCheck size={16} />
                       <span>Create Organization & Become Admin</span>
                     </>
                   )}

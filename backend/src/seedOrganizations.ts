@@ -223,33 +223,27 @@ async function seedOrganizations() {
         };
 
         await orgsCollection.insertOne(orgDoc);
-        console.log(`✅ Organization created`);
+        console.log("  Created organization");
         totalOrgsCreated++;
         orgCreated = true;
       }
 
-      // Create users for this organization
-      console.log(`\n👥 Creating users for ${testOrg.name}:`);
+      console.log(`Users for ${testOrg.name}:`);
       let adminUserId: ObjectId | null = null;
 
       for (const testUser of testOrg.users) {
         const normalized = normalizeEmail(testUser.email);
-
-        // Check if user already exists
         const existing = await usersCollection.findOne({ email: normalized });
 
         if (existing) {
-          console.log(`   ⏭️  ${testUser.name} (${testUser.role}) - Already exists`);
+          console.log(`  [skip] ${testUser.name} (${testUser.role}) - already exists`);
           if (testUser.role === "admin" && !adminUserId) {
             adminUserId = existing._id as ObjectId;
           }
           continue;
         }
 
-        // Hash password
         const { hash, salt } = hashPassword(testUser.password);
-
-        // Create user document
         const now = new Date();
         const userId = new ObjectId();
         const openId = `seed_${testOrg.slug}_${testUser.role}_${Date.now()}_${Math.random().toString(36).slice(2)}`;
@@ -278,51 +272,23 @@ async function seedOrganizations() {
           adminUserId = userId;
         }
 
-        console.log(`   ✅ ${testUser.name} (${testUser.role})`);
-        console.log(`      Email: ${testUser.email}`);
-        console.log(`      Password: ${testUser.password}`);
+        console.log(`  [created] ${testUser.name} (${testUser.role}) - ${testUser.email}`);
         totalUsersCreated++;
       }
 
-      // Update organization with correct admin creator if newly created
       if (orgCreated && adminUserId) {
         await orgsCollection.updateOne(
           { _id: orgId },
-          { $set: { createdBy: adminUserId, updatedAt: new Date() } }
+          { $set: { createdBy: adminUserId, updatedAt: new Date() } },
         );
       }
     }
 
-    console.log(`\n${"=".repeat(80)}`);
-    console.log(`\n✨ Organization seeding complete!\n`);
-    console.log(`📊 Summary:`);
-    console.log(`   Organizations created: ${totalOrgsCreated}`);
-    console.log(`   Organizations skipped (already exist): ${totalSkipped}`);
-    console.log(`   Users created: ${totalUsersCreated}`);
-    console.log(``);
-
-    // Print credential summary
-    console.log(`\n${"=".repeat(80)}`);
-    console.log(`📋 QUICK REFERENCE - ALL ORGANIZATION CREDENTIALS`);
-    console.log(`${"=".repeat(80)}\n`);
-
-    for (const org of TEST_ORGANIZATIONS) {
-      console.log(`\n🏢 ${org.name.toUpperCase()} (${org.slug})`);
-      console.log(`${"─".repeat(80)}`);
-      for (const user of org.users) {
-        const roleIcon = 
-          user.role === "admin" ? "👑" :
-          user.role === "manager" ? "👔" :
-          user.role === "finance" ? "💰" :
-          user.role === "consultant" ? "💼" : "👤";
-        console.log(`${roleIcon} ${user.role.padEnd(12)} │ ${user.email.padEnd(40)} │ ${user.password}`);
-      }
-    }
-
-    console.log(`\n${"=".repeat(80)}\n`);
-
+    console.log(
+      `\nOrganization seeding complete. Created ${totalOrgsCreated} orgs (skipped ${totalSkipped}), ${totalUsersCreated} users.`,
+    );
   } catch (error) {
-    console.error("❌ Error seeding organizations:", error);
+    console.error("Error seeding organizations:", error);
     process.exit(1);
   }
 

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Shield, Sliders, Database, UserCheck, AlertCircle, Check, CheckCircle2, Building2, UserPlus, X, Clock, Sparkles, XCircle, Pencil } from "lucide-react";
+import { Shield, Sliders, Database, UserCheck, AlertCircle, Check, CheckCircle2, Building2, UserPlus, X, Clock, XCircle, Pencil } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ProfileSecurityCard } from "@/components/settings/ProfileSecurityCard";
 import { PanelHeader, StatusBadge } from "@/components/DashboardPrimitives";

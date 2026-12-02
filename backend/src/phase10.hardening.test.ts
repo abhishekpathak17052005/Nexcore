@@ -2,11 +2,11 @@ import "dotenv/config";
 import { describe, expect, it, beforeAll, afterAll } from "vitest";
 import { ObjectId } from "mongodb";
 import { checkMongoHealth, requireMongoDb, collection, type TimeEntryDocument, type ApprovalHistoryDocument } from "./mongo";
-import { getSessionCookieOptions } from "./_core/cookies";
+import { getSessionCookieOptions } from "./core/cookies";
 import * as erp from "./erpDb";
 import type { User } from "./types";
 
-describe("Phase 10: Production Hardening, Security, and Final Acceptance", () => {
+describe("Production Security & Multi-Role Workflow Acceptance", () => {
   let db: Awaited<ReturnType<typeof requireMongoDb>>;
 
   beforeAll(async () => {

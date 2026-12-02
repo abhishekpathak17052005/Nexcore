@@ -1,12 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
-import { Bell, BriefcaseBusiness, Building2, CalendarClock, ChevronDown, ChevronLeft, ChevronRight, CreditCard, FileBarChart2, FileText, Gauge, LayoutDashboard, LogOut, Menu, Settings, Sparkles, Timer, UsersRound, WalletCards, X } from "lucide-react";
+import { Bell, BriefcaseBusiness, Building2, CalendarClock, ChevronDown, ChevronLeft, ChevronRight, CreditCard, FileBarChart2, FileText, Gauge, LayoutDashboard, LogOut, Menu, Settings, Timer, UsersRound, WalletCards, X } from "lucide-react";
 import type { ReportingPeriod } from "@/types";
 import { periodLabel } from "@/lib/calculations";
 import { useAuth, type ClientPermission, type ClientRole } from "@/contexts/AuthContext";
 import { trpc } from "@/lib/trpc";
 import { NotificationCenter } from "./NotificationCenter";
-import { AIChatBox, type Message } from "./AIChatBox";
 
 interface NavEntry {
   label: string;
@@ -55,32 +54,6 @@ export function AppShell({ children, period, onPeriodChange, alertCount = 0 }: A
   const [profileOpen, setProfileOpen] = useState(false);
   const [onlineUserCount, setOnlineUserCount] = useState<number | null>(null);
   const [presenceUnavailable, setPresenceUnavailable] = useState(false);
-
-  const isConsultant = user?.role === "consultant";
-  const [aiCopilotOpen, setAiCopilotOpen] = useState(false);
-  const [aiMessages, setAiMessages] = useState<Message[]>([]);
-
-  useEffect(() => {
-    const welcomeContent = isConsultant
-      ? "👋 Welcome to **NEXCORE Personal Assistant**!\n\nI can help you quickly check your own activity:\n- **My Utilization** (your approved billable & non-billable hours)\n- **My Timesheets** (drafts and pending supervisor review)\n- **My Expenses** (submitted claims & reimbursements)\n\nAsk a question or tap a suggested prompt below!"
-      : "👋 Welcome to **NEXCORE Practice Copilot**!\n\nI analyze your live organization data to provide instant guidance on:\n- **Practice Utilization** (billable vs non-billable hours & capacity)\n- **Project Budget Caps** (monitoring burn rate & overage alerts)\n- **Timesheet Approvals** (backlog alerts & governance compliance)\n- **Expenses & Invoicing** (reimbursements & billing status)\n\nAsk any question or click a suggested prompt below!";
-    setAiMessages([{ role: "assistant", content: welcomeContent }]);
-  }, [isConsultant]);
-  const aiChatMutation = trpc.ai.chat.useMutation();
-
-  const handleSendAiMessage = async (content: string) => {
-    const nextMessages: Message[] = [...aiMessages, { role: "user", content }];
-    setAiMessages(nextMessages);
-    try {
-      const reply = await aiChatMutation.mutateAsync({ messages: nextMessages });
-      setAiMessages([...nextMessages, { role: "assistant", content: reply }]);
-    } catch (err) {
-      setAiMessages([
-        ...nextMessages,
-        { role: "assistant", content: `⚠️ Could not reach Copilot: ${err instanceof Error ? err.message : "Service error"}` },
-      ]);
-    }
-  };
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -228,131 +201,6 @@ export function AppShell({ children, period, onPeriodChange, alertCount = 0 }: A
         </header>
         <button className="collapse-button" onClick={() => setCollapsed((value) => !value)} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!collapsed}>{collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}</button>
         <div className="content-area">{children}</div>
-
-        {/* Floating AI Practice Copilot Trigger Pill */}
-        <button
-          type="button"
-          onClick={() => setAiCopilotOpen(true)}
-          style={{
-            position: "fixed",
-            bottom: "24px",
-            right: "24px",
-            zIndex: 990,
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-            padding: "10px 18px",
-            borderRadius: "999px",
-            background: "linear-gradient(135deg, #047857 0%, #065F46 100%)",
-            color: "#FFFFFF",
-            fontSize: "13.5px",
-            fontWeight: 700,
-            border: "1px solid rgba(255,255,255,0.25)",
-            boxShadow: "0 10px 25px rgba(4, 120, 87, 0.35)",
-            cursor: "pointer",
-            transition: "all 0.2s ease",
-          }}
-          title="Open AI Practice Copilot"
-        >
-          <Sparkles size={16} color="#A7F3D0" />
-          <span>{isConsultant ? "My Assistant" : "AI Practice Copilot"}</span>
-        </button>
-
-        {/* AI Practice Copilot Drawer */}
-        {aiCopilotOpen && (
-          <div
-            className="drawer-scrim"
-            onClick={() => setAiCopilotOpen(false)}
-            style={{ zIndex: 1000 }}
-          >
-            <div
-              className="panel"
-              style={{
-                position: "fixed",
-                top: 0,
-                right: 0,
-                bottom: 0,
-                width: "min(460px, 100vw)",
-                background: "#FFFFFF",
-                boxShadow: "-10px 0 30px rgba(0,0,0,0.15)",
-                display: "flex",
-                flexDirection: "column",
-                zIndex: 1001,
-                borderLeft: "1px solid #E2E8F0",
-              }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  padding: "16px 20px",
-                  borderBottom: "1px solid #E2E8F0",
-                  background: "#F8FAFC",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                  <div
-                    style={{
-                      width: "32px",
-                      height: "32px",
-                      borderRadius: "8px",
-                      background: "linear-gradient(135deg, #047857 0%, #065F46 100%)",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      color: "#FFFFFF",
-                    }}
-                  >
-                    <Sparkles size={16} />
-                  </div>
-                  <div>
-                    <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 700, color: "#0F172A" }}>
-                      {isConsultant ? "NEXCORE Personal Assistant" : "NEXCORE Practice Copilot"}
-                    </h3>
-                    <span style={{ fontSize: "11px", color: "#059669", fontWeight: 600 }}>
-                      {isConsultant ? "Personal Hours & Claims Assistant" : "Live Practice Intelligence Engine"}
-                    </span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="button button-quiet"
-                  onClick={() => setAiCopilotOpen(false)}
-                  aria-label="Close Copilot"
-                  style={{ padding: "6px" }}
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              <div style={{ flex: 1, overflow: "hidden", display: "flex", flexDirection: "column" }}>
-                <AIChatBox
-                  messages={aiMessages}
-                  onSendMessage={handleSendAiMessage}
-                  isLoading={aiChatMutation.isPending}
-                  height="100%"
-                  suggestedPrompts={
-                    isConsultant
-                      ? [
-                          "How is my utilization tracking?",
-                          "Check my pending timesheets",
-                          "Check my submitted expenses",
-                          "How many billable hours are approved?",
-                        ]
-                      : [
-                          "What is our current utilization?",
-                          "Are any projects exceeding their budget cap?",
-                          "Check timesheet approval queue",
-                          "Summarize unbilled billable hours",
-                        ]
-                  }
-                />
-              </div>
-            </div>
-          </div>
-        )}
       </main>
     </div>
   );

@@ -5,21 +5,11 @@ import { collection, requireMongoDb, type RetainerDocument, type RetainerType, t
 import type { User } from "./types";
 import { assertOrganizationScope, assertPermission, orgFilter } from "./authorization";
 import { canViewFinancialData, redactFinancialValues } from "./financialAccess";
-
-// ================== Type Conversions ==================
-
-function id(value: ObjectId): string {
-  return value.toHexString();
-}
+import { idToString as id, parseRecordId } from "./dbHelpers";
 
 export function recordId(value: string): ObjectId {
-  if (!ObjectId.isValid(value)) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "A valid record identifier is required." });
-  }
-  return new ObjectId(value);
+  return parseRecordId(value);
 }
-
-// ================== Domain Models ==================
 
 export interface Retainer {
   id: string;
@@ -66,8 +56,6 @@ export interface RetainerUsage {
   utilizationPercent: number | null;
   exceedsContract: boolean | null;
 }
-
-// ================== Document Conversion ==================
 
 function toRetainer(doc: RetainerDocument, actor: User): Retainer {
   return redactFinancialValues({
@@ -172,8 +160,6 @@ async function validateClientAndProject(db: Db, input: RetainerInput, actor: Use
     }
   }
 }
-
-// ================== CRUD Operations ==================
 
 export async function listRetainers(actor: User): Promise<Retainer[]> {
   assertPermission(actor, "clients.read"); // Retainers are client-related
@@ -367,8 +353,6 @@ export async function terminateRetainer(value: string, actor: User): Promise<Ret
   return toRetainer(updated, actor);
 }
 
-// ================== Usage Calculation ==================
-
 async function calculateRetainerUsage(value: string, actor: User): Promise<RetainerUsage> {
   assertPermission(actor, "clients.read");
   const db = await requireMongoDb();
@@ -454,8 +438,6 @@ export async function getRetainerUsage(value: string, actor: User): Promise<Reta
     ? ["approvedAmount", "remainingAmount", "utilizationPercent", "exceedsContract"] as const
     : ["approvedAmount", "remainingAmount"] as const);
 }
-
-// ================== Alert Generation ==================
 
 export interface RetainerAlert {
   retainerId: string;

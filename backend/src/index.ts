@@ -2,10 +2,8 @@ import "dotenv/config";
 import express from "express";
 import { createServer } from "http";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
-import { registerOAuthRoutes } from "./_core/oauth";
-import { publicPlatformScript } from "./_core/publicConfig";
 import { appRouter } from "./routers";
-import { createContext } from "./_core/context";
+import { createContext } from "./core/context";
 import { checkMongoHealth } from "./mongo";
 import { getKeepAliveStatus, startKeepAliveScheduler, stopKeepAliveScheduler } from "./keepAlive";
 
@@ -15,19 +13,17 @@ const hostname = "0.0.0.0";
 async function start() {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid PORT");
 
-  // Production configuration and environment validation
   const isProduction = process.env.NODE_ENV === "production";
   if (!process.env.MONGODB_URI) {
     throw new Error("[Startup] Missing required environment variable: MONGODB_URI");
   }
-  if (isProduction && !process.env.MANUS_JWT_SECRET && !process.env.SESSION_SECRET) {
-    throw new Error("[Startup] Production deployment requires SESSION_SECRET or MANUS_JWT_SECRET for secure session management.");
+  if (isProduction && !process.env.SESSION_SECRET && !process.env.MANUS_JWT_SECRET) {
+    throw new Error("[Startup] Production deployment requires SESSION_SECRET for secure session management.");
   }
-  
+
   const app = express();
   const server = createServer(app);
 
-  // Trust reverse proxy for accurate IP resolution in rate limiters
   app.set("trust proxy", 1);
 
   // CORS middleware with trusted origin restrictions
@@ -127,9 +123,6 @@ async function start() {
     res.status(statusCode).json(response);
   });
 
-  app.get("/api/platform/config.js", (_req, res) => res.set("Cache-Control", "no-store").type("application/javascript").send(publicPlatformScript()));
-  
-  registerOAuthRoutes(app);
   app.use("/api/trpc", createExpressMiddleware({ router: appRouter, createContext }));
 
   server.on("error", (error) => {
@@ -144,16 +137,16 @@ async function start() {
   process.on("SIGINT", shutdown);
 
   server.listen(port, hostname, async () => {
-    console.log(`[NEXOR] Backend API server listening on http://${hostname}:${port} (env: ${process.env.NODE_ENV || "development"})`);
+    console.log(`[Nexcore] Backend API listening on http://${hostname}:${port} (env: ${process.env.NODE_ENV || "development"})`);
     startKeepAliveScheduler();
     const mongoHealth = await checkMongoHealth();
     if (mongoHealth.connected) {
-      console.log(`[NEXOR] Database connected: ${mongoHealth.database} (${mongoHealth.topology}, transactions: ${mongoHealth.transactionsSupported ? "supported" : "standalone compensating fallback"})`);
+      console.log(`[Nexcore] Database connected: ${mongoHealth.database} (${mongoHealth.topology}, transactions: ${mongoHealth.transactionsSupported ? "supported" : "standalone fallback"})`);
       if (isProduction && !mongoHealth.transactionsSupported && process.env.ALLOW_STANDALONE_IN_PROD !== "true") {
-        console.warn(`[NEXOR WARNING] Standalone MongoDB detected in production. Multi-document transactions require a replica set (e.g. MongoDB Atlas).`);
+        console.warn("[Nexcore] Standalone MongoDB detected in production; multi-document transactions require a replica set.");
       }
     } else {
-      console.error(`[NEXOR ERROR] Database connection failed:`, mongoHealth.error);
+      console.error("[Nexcore] Database connection failed:", mongoHealth.error);
     }
   });
 }

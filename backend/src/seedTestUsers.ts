@@ -55,39 +55,26 @@ const TEST_USERS: TestUser[] = [
 ];
 
 async function seedTestUsers() {
-  console.log("🌱 Starting test user seed process...\n");
+  console.log("Seeding test users...");
 
   try {
     const db = await requireMongoDb();
     const usersCollection = db.collection("users");
 
-    console.log("📊 Test User Credentials");
-    console.log("=" .repeat(80));
-    console.log("");
-
     for (const testUser of TEST_USERS) {
       const normalized = normalizeEmail(testUser.email);
-      
-      // Check if user already exists
       const existing = await usersCollection.findOne({ email: normalized });
-      
+
       if (existing) {
-        console.log(`⏭️  SKIPPED: ${testUser.name}`);
-        console.log(`   Email: ${testUser.email}`);
-        console.log(`   Role: ${testUser.role}`);
-        console.log(`   Reason: User already exists`);
-        console.log("");
+        console.log(`[skip] ${testUser.name} (${testUser.role}) - already exists`);
         continue;
       }
 
-      // Hash password
       const { hash, salt } = hashPassword(testUser.password);
-
-      // Create user document
       const now = new Date();
       const openId = `seed_${testUser.role}_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 
-      const userDoc = {
+      await usersCollection.insertOne({
         _id: new ObjectId(),
         openId,
         name: testUser.name,
@@ -101,33 +88,14 @@ async function seedTestUsers() {
         createdAt: now,
         updatedAt: now,
         lastSignedIn: now,
-      };
+      });
 
-      await usersCollection.insertOne(userDoc);
-
-      console.log(`✅ CREATED: ${testUser.name}`);
-      console.log(`   Email: ${testUser.email}`);
-      console.log(`   Password: ${testUser.password}`);
-      console.log(`   Role: ${testUser.role}`);
-      console.log(`   Description: ${testUser.description}`);
-      console.log("");
+      console.log(`[created] ${testUser.name} (${testUser.role}) - ${testUser.email}`);
     }
 
-    console.log("=" .repeat(80));
-    console.log("\n✨ Test user seeding complete!\n");
-    console.log("📝 Quick Reference:");
-    console.log("");
-    console.log("Admin:      admin@nexcore.test      / Admin@123");
-    console.log("Manager:    manager@nexcore.test    / Manager@123");
-    console.log("Finance:    finance@nexcore.test    / Finance@123");
-    console.log("Consultant: consultant@nexcore.test / Consultant@123");
-    console.log("User:       user@nexcore.test       / User@123");
-    console.log("");
-    console.log("🔐 All passwords follow the pattern: [Role]@123");
-    console.log("");
-
+    console.log("Test user seeding complete.");
   } catch (error) {
-    console.error("❌ Error seeding test users:", error);
+    console.error("Error seeding test users:", error);
     process.exit(1);
   }
 

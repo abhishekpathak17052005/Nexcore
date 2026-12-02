@@ -24,7 +24,7 @@ const createTestUser = (role: "admin" | "manager" | "finance" | "consultant", ov
   ...overrides,
 });
 
-describe("New Features Integration: Invoicing, Budget Caps, Alerts, Expenses, Copilot & Weekly Grid", () => {
+describe("ERP Workflows: Weekly Grid, Budget Caps, Alerts, Invoicing, Expenses & Attendance", () => {
   let adminCaller: ReturnType<typeof appRouter.createCaller>;
   let consultantCaller: ReturnType<typeof appRouter.createCaller>;
   let supervisorCaller: ReturnType<typeof appRouter.createCaller>;
@@ -224,26 +224,8 @@ describe("New Features Integration: Invoicing, Budget Caps, Alerts, Expenses, Co
     expect(expMetrics.reimbursableTotal).toBeGreaterThanOrEqual(450.75);
   });
 
-  // 6. AI Practice Copilot
-  it("AI Practice Copilot: responds intelligently with context-aware practice data", async () => {
-    const replyUtilization = await adminCaller.ai.chat({
-      messages: [{ role: "user", content: "What is our current utilization?" }],
-    });
-    expect(replyUtilization).toContain("Utilization");
-
-    const replyBudgets = await adminCaller.ai.chat({
-      messages: [{ role: "user", content: "Are any projects exceeding their budget cap?" }],
-    });
-    expect(replyBudgets).toContain("Budget");
-
-    const replyApprovals = await adminCaller.ai.chat({
-      messages: [{ role: "user", content: "Check timesheet approval queue" }],
-    });
-    expect(replyApprovals).toContain("Approvals");
-  });
-
-  // 7. Consultant Work Options & Scoped Personal Assistant
-  it("Consultant Portal Scoping: provides active project options without budget caps and scopes AI assistant", async () => {
+  // Consultant Work Options & Financial Redaction
+  it("Consultant Portal Scoping: provides active project options without budget caps", async () => {
     const options = await consultantCaller.timeEntries.workOptions();
     const matchedClient = options.clients.find((c) => c.id === testClient.id);
     const matchedProject = options.projects.find((p) => p.id === testProject.id);
@@ -256,18 +238,6 @@ describe("New Features Integration: Invoicing, Budget Caps, Alerts, Expenses, Co
     // Financial client/project lists remain forbidden
     await expect(consultantCaller.clients.list()).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(consultantCaller.projects.list()).rejects.toMatchObject({ code: "FORBIDDEN" });
-
-    // AI Assistant scopes to personal summary instead of org budget governance
-    const budgetProbe = await consultantCaller.ai.chat({
-      messages: [{ role: "user", content: "Are any projects exceeding their budget cap?" }],
-    });
-    expect(budgetProbe).toContain("Personal Assistant");
-    expect(budgetProbe).not.toContain("Core Ledger Modernization");
-
-    const expenseProbe = await consultantCaller.ai.chat({
-      messages: [{ role: "user", content: "Check my submitted expenses" }],
-    });
-    expect(expenseProbe).toContain("My Expense Claims");
   });
 
   // 8. Live Team Attendance & Presence

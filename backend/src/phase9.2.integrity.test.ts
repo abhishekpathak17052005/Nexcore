@@ -8,7 +8,7 @@ import { hasPermission, permissionsFor, type Role } from "./authorization";
 import type { User } from "./types";
 import { TRPCError } from "@trpc/server";
 
-describe("Phase 9.2: NEXOR Integrity & Production Readiness Validation", () => {
+describe("Approval Integrity, Concurrency & Financial Snapshots", () => {
   let db: Awaited<ReturnType<typeof requireMongoDb>>;
   
   // Test actors

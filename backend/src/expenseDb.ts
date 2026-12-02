@@ -3,7 +3,6 @@ import { ObjectId, type Filter } from "mongodb";
 import {
   collection,
   requireMongoDb,
-  objectId,
   type ExpenseDocument,
   type ExpenseCategory,
   type ExpenseStatus,
@@ -15,6 +14,7 @@ import {
 import { assertNotSelfApproval, assertOrganizationScope, hasPermission } from "./authorization";
 import type { User } from "./types";
 import { createNotification } from "./db";
+import { idToString as id, orgScopeFilter as orgFilter, parseRecordId as recordId } from "./dbHelpers";
 
 export type { ExpenseCategory, ExpenseStatus };
 
@@ -30,25 +30,6 @@ export interface ExpenseInput {
   isBillable: boolean;
   isReimbursable: boolean;
   receiptUrl?: string | null;
-}
-
-function id(value: ObjectId): string {
-  return value.toHexString();
-}
-
-function recordId(value: string): ObjectId {
-  try {
-    return objectId(value);
-  } catch {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "A valid record id is required." });
-  }
-}
-
-function orgFilter(actor?: User): Filter<any> {
-  if (actor?.organizationId) {
-    return { organizationId: recordId(actor.organizationId) };
-  }
-  return {};
 }
 
 function toExpense(row: ExpenseDocument) {

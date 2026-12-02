@@ -3,8 +3,7 @@ import { describe, expect, it, beforeEach } from "vitest";
 import { appRouter } from "./routers";
 import { hashPassword, verifyPassword, normalizeEmail } from "./password";
 import { checkRateLimit, clearRateLimit, recordFailedAttempt, resetAllRateLimits } from "./rateLimiter";
-import { sdk } from "./_core/sdk";
-import { COOKIE_NAME } from "@shared/const";
+import { COOKIE_NAME, NOT_ADMIN_ERR_MSG } from "@shared/const";
 import type { Request, Response } from "express";
 import type { User } from "./types";
 
@@ -58,7 +57,7 @@ describe("Standalone Password & Rate Limiter Security", () => {
   });
 
   it("normalizes emails consistently", () => {
-    expect(normalizeEmail("  Admin@Nexor.IO  ")).toBe("admin@nexor.io");
+    expect(normalizeEmail("  Admin@Nexcore.IO  ")).toBe("admin@nexcore.io");
     expect(normalizeEmail("User.Name+Tag@Domain.COM")).toBe("user.name+tag@domain.com");
   });
 
@@ -91,7 +90,7 @@ describe("Authentication & Session Security Router", () => {
       id: "user-123",
       openId: "local_user123",
       name: "Test Consultant",
-      email: "consultant@nexor.io",
+      email: "consultant@nexcore.io",
       loginMethod: "password",
       role: "consultant",
       status: "active",
@@ -108,7 +107,7 @@ describe("Authentication & Session Security Router", () => {
     expect(me).toBeDefined();
     expect(me).not.toHaveProperty("passwordHash");
     expect(me).not.toHaveProperty("passwordSalt");
-    expect(me?.email).toBe("consultant@nexor.io");
+    expect(me?.email).toBe("consultant@nexcore.io");
     expect(me?.role).toBe("consultant");
   });
 
@@ -117,7 +116,7 @@ describe("Authentication & Session Security Router", () => {
       id: "admin-1",
       openId: "local_admin1",
       name: "Admin User",
-      email: "admin@nexor.io",
+      email: "admin@nexcore.io",
       loginMethod: "password",
       role: "admin",
       status: "active",
@@ -150,7 +149,7 @@ describe("Authentication & Session Security Router", () => {
       id: "c-1",
       openId: "local_c1",
       name: "Consultant User",
-      email: "consultant@nexor.io",
+      email: "consultant@nexcore.io",
       loginMethod: "password",
       role: "consultant",
       status: "active",
@@ -163,16 +162,14 @@ describe("Authentication & Session Security Router", () => {
     const { req, res } = createMockReqRes();
     const caller = appRouter.createCaller({ req, res, user: consultantUser });
 
-    // Consultant cannot list users
-    await expect(caller.users.list()).rejects.toThrow("You do not have required permission");
+    await expect(caller.users.list()).rejects.toThrow(NOT_ADMIN_ERR_MSG);
 
-    // Consultant cannot escalate roles
     await expect(
       caller.users.setRole({
         userId: "target-user",
         role: "admin",
       }),
-    ).rejects.toThrow("You do not have required permission");
+    ).rejects.toThrow(NOT_ADMIN_ERR_MSG);
 
     // Consultant can read utilization metrics, but receives no financial totals.
     const metrics = await caller.timeEntries.metrics();
@@ -185,7 +182,7 @@ describe("Authentication & Session Security Router", () => {
       id: "admin-id-1",
       openId: "local_admin1",
       name: "Admin",
-      email: "admin@nexor.io",
+      email: "admin@nexcore.io",
       loginMethod: "password",
       role: "admin",
       status: "active",

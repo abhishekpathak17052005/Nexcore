@@ -17,7 +17,7 @@ const TEST_ADMIN: User = {
   openId: "admin-audit-sub",
   name: "Audit Administrator",
   email: "admin.audit@example.com",
-  loginMethod: "manus",
+  loginMethod: "password",
   role: "admin",
   consultantId: null,
   createdAt: new Date(),
@@ -30,7 +30,7 @@ const TEST_MANAGER: User = {
   openId: "manager-audit-sub",
   name: "Audit Manager",
   email: "manager.audit@example.com",
-  loginMethod: "manus",
+  loginMethod: "password",
   role: "manager",
   consultantId: null,
   createdAt: new Date(),
@@ -41,7 +41,7 @@ const TEST_MANAGER: User = {
 const createCaller = (user: User | null) =>
   appRouter.createCaller({ user, req: {} as any, res: { clearCookie: () => {} } as any });
 
-describe("Phase 9 Audit: Calculations, Capacity Rules & Workflows", () => {
+describe("Timesheet Calculations & Approval Workflows", () => {
   describe("Task 2: Capacity & Utilization Calculations", () => {
     it("handles zero and negative available capacity safely without throwing", () => {
       expect(utilizationFormula(40, 0)).toBeNull();

@@ -1,97 +1,495 @@
 import { TRPCError } from "@trpc/server";
 import { ObjectId, type Filter } from "mongodb";
-import { collection, getMongoClient, requireMongoDb, objectId, type ApprovalHistoryDocument, type AttendanceDocument, type ClientDocument, type ConsultantDocument, type ProjectDocument, type TimeEntryDocument, type UserPresenceDocument, type MongoUser } from "./mongo";
+import {
+  collection,
+  getMongoClient,
+  requireMongoDb,
+  type ApprovalHistoryDocument,
+  type AttendanceDocument,
+  type ClientDocument,
+  type ConsultantDocument,
+  type ProjectDocument,
+  type TimeEntryDocument,
+  type UserPresenceDocument,
+  type MongoUser,
+} from "./mongo";
 import { assertNotSelfApproval, assertRecordScope, assertOrganizationScope, hasPermission } from "./authorization";
 import type { User } from "./types";
 import { redactFinancialValues } from "./financialAccess";
 import { listUsers, createNotification } from "./db";
+import { idToString as id, orgScopeFilter as orgFilter, parseRecordId as recordId } from "./dbHelpers";
 
 export type { BillingClassification, CurrencyCode, EmploymentStatus, TimeEntryStatus } from "./mongo";
 import type { BillingClassification, CurrencyCode, EmploymentStatus, TimeEntryStatus } from "./mongo";
 
-const transitions: Record<TimeEntryStatus, TimeEntryStatus[]> = { Draft: ["Submitted"], Submitted: ["Approved", "Rejected"], Approved: [], Rejected: ["Draft"] };
+const transitions: Record<TimeEntryStatus, TimeEntryStatus[]> = {
+  Draft: ["Submitted"],
+  Submitted: ["Approved", "Rejected"],
+  Approved: [],
+  Rejected: ["Draft"],
+};
 
-function recordId(value: string) { try { return objectId(value); } catch { throw new TRPCError({ code: "BAD_REQUEST", message: "A valid record id is required." }); } }
-function validDate(value: string) { return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(new Date(`${value}T00:00:00Z`).getTime()); }
-function trim(value: string) { return value.trim(); }
-function id(value: ObjectId) { return value.toHexString(); }
-function date(value: Date | null | undefined) { return value?.toISOString() ?? null; }
+function validDate(value: string) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(new Date(`${value}T00:00:00Z`).getTime());
+}
+
+function trim(value: string) {
+  return value.trim();
+}
+
+function date(value: Date | null | undefined) {
+  return value?.toISOString() ?? null;
+}
+
 export function serializeConsultantResponse(row: ConsultantDocument, actor: User) {
-  return redactFinancialValues({
+  return redactFinancialValues(
+    {
+      id: id(row._id),
+      employeeCode: row.employeeCode,
+      firstName: row.firstName,
+      lastName: row.lastName,
+      email: row.email,
+      name: `${row.firstName} ${row.lastName}`,
+      initials: `${row.firstName[0] ?? "?"}${row.lastName[0] ?? "?"}`.toUpperCase(),
+      role: row.role,
+      department: row.department,
+      employmentStatus: row.employmentStatus,
+      weeklyCapacityHours: Number(row.weeklyCapacityHours),
+      billingRate: Number(row.billingRate),
+      currency: row.currency,
+      startDate: row.startDate,
+      createdAt: date(row.createdAt) ?? "",
+      updatedAt: date(row.updatedAt) ?? "",
+      color: "#0F9D91",
+    },
+    actor,
+    ["billingRate"] as const,
+  );
+}
+
+function toClient(row: ClientDocument) {
+  return {
     id: id(row._id),
-    employeeCode: row.employeeCode,
-    firstName: row.firstName,
-    lastName: row.lastName,
-    email: row.email,
-    name: `${row.firstName} ${row.lastName}`,
-    initials: `${row.firstName[0] ?? "?"}${row.lastName[0] ?? "?"}`.toUpperCase(),
-    role: row.role,
-    department: row.department,
-    employmentStatus: row.employmentStatus,
-    weeklyCapacityHours: Number(row.weeklyCapacityHours),
-    billingRate: Number(row.billingRate),
-    currency: row.currency,
-    startDate: row.startDate,
+    clientCode: row.clientCode,
+    name: row.name,
+    status: row.status,
+    defaultCurrency: row.defaultCurrency,
     createdAt: date(row.createdAt) ?? "",
     updatedAt: date(row.updatedAt) ?? "",
-    color: "#0F9D91",
-  }, actor, ["billingRate"] as const);
+  };
 }
-function toClient(row: ClientDocument) { return { id: id(row._id), clientCode: row.clientCode, name: row.name, status: row.status, defaultCurrency: row.defaultCurrency, createdAt: date(row.createdAt) ?? "", updatedAt: date(row.updatedAt) ?? "" }; }
-function toProject(row: ProjectDocument) { return { id: id(row._id), clientId: id(row.clientId), name: row.name, status: row.status, billingCurrency: row.billingCurrency, budgetCapHours: row.budgetCapHours ?? null, budgetCapAmount: row.budgetCapAmount ?? null, startDate: row.startDate, endDate: row.endDate, createdAt: date(row.createdAt) ?? "", updatedAt: date(row.updatedAt) ?? "" }; }
+
+function toProject(row: ProjectDocument) {
+  return {
+    id: id(row._id),
+    clientId: id(row.clientId),
+    name: row.name,
+    status: row.status,
+    billingCurrency: row.billingCurrency,
+    budgetCapHours: row.budgetCapHours ?? null,
+    budgetCapAmount: row.budgetCapAmount ?? null,
+    startDate: row.startDate,
+    endDate: row.endDate,
+    createdAt: date(row.createdAt) ?? "",
+    updatedAt: date(row.updatedAt) ?? "",
+  };
+}
+
 function assertEntryScope(actor: User, row: TimeEntryDocument) {
   assertRecordScope(actor, id(row.consultantId));
   assertOrganizationScope(actor, row.organizationId ? id(row.organizationId) : null);
 }
 
-function orgFilter(actor?: User): Filter<any> {
-  if (actor?.organizationId) {
-    return { organizationId: recordId(actor.organizationId) };
-  }
-  return {};
-}
-
 function consultantScope(actor: User): Filter<ConsultantDocument> {
   if (actor.role !== "consultant") return {};
-  if (!actor.consultantId) throw new TRPCError({ code: "FORBIDDEN", message: "Your account is not assigned to a consultant record." });
+  if (!actor.consultantId) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Your account is not assigned to a consultant record." });
+  }
   return { _id: recordId(actor.consultantId) };
 }
 
 function assertReferenceScope(actor: User) {
-  if (actor.role === "consultant") throw new TRPCError({ code: "FORBIDDEN", message: "Your account is not assigned to a project scope." });
+  if (actor.role === "consultant") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Your account is not assigned to a project scope." });
+  }
 }
 
-function toTimeEntry(row: TimeEntryDocument, actor: User) { return redactFinancialValues({ id: id(row._id), consultantId: id(row.consultantId), clientId: id(row.clientId), projectId: id(row.projectId), workDate: row.workDate, description: row.description, hours: Number(row.hours), billingClassification: row.billingClassification, status: row.status, billingRateSnapshot: row.billingRateSnapshot == null ? null : Number(row.billingRateSnapshot), currency: row.currency, createdByCurrentUser: row.createdBy.toHexString() === actor.id, createdAt: date(row.createdAt) ?? "", updatedAt: date(row.updatedAt) ?? "", submittedAt: date(row.submittedAt), reviewedAt: date(row.reviewedAt), reviewedBy: row.reviewedBy ? id(row.reviewedBy) : null, rejectionReason: row.rejectionReason }, actor, ["billingRateSnapshot"] as const); }
+function toTimeEntry(row: TimeEntryDocument, actor: User) {
+  return redactFinancialValues(
+    {
+      id: id(row._id),
+      consultantId: id(row.consultantId),
+      clientId: id(row.clientId),
+      projectId: id(row.projectId),
+      workDate: row.workDate,
+      description: row.description,
+      hours: Number(row.hours),
+      billingClassification: row.billingClassification,
+      status: row.status,
+      billingRateSnapshot: row.billingRateSnapshot == null ? null : Number(row.billingRateSnapshot),
+      currency: row.currency,
+      createdByCurrentUser: row.createdBy.toHexString() === actor.id,
+      createdAt: date(row.createdAt) ?? "",
+      updatedAt: date(row.updatedAt) ?? "",
+      submittedAt: date(row.submittedAt),
+      reviewedAt: date(row.reviewedAt),
+      reviewedBy: row.reviewedBy ? id(row.reviewedBy) : null,
+      rejectionReason: row.rejectionReason,
+    },
+    actor,
+    ["billingRateSnapshot"] as const,
+  );
+}
 
-export interface ConsultantInput { employeeCode: string; firstName: string; lastName: string; email: string; role: string; department: string; employmentStatus: EmploymentStatus; weeklyCapacityHours: number; billingRate: number; currency: CurrencyCode; startDate: string; }
-export interface ClientInput { clientCode: string; name: string; status: "Active" | "Inactive"; defaultCurrency: CurrencyCode; }
-export interface ProjectInput { clientId: string; name: string; status: "Active" | "On hold" | "Closed"; billingCurrency: CurrencyCode; budgetCapHours?: number | null; budgetCapAmount?: number | null; startDate?: string | null; endDate?: string | null; }
-export interface TimeEntryInput { consultantId: string; clientId: string; projectId: string; workDate: string; description: string; hours: number; billingClassification: BillingClassification; billingRate?: number | null; currency?: CurrencyCode | null; }
+export interface ConsultantInput {
+  employeeCode: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  role: string;
+  department: string;
+  employmentStatus: EmploymentStatus;
+  weeklyCapacityHours: number;
+  billingRate: number;
+  currency: CurrencyCode;
+  startDate: string;
+}
 
-function validateConsultant(input: ConsultantInput) { if (!trim(input.employeeCode) || !trim(input.firstName) || !trim(input.lastName) || !trim(input.email) || !trim(input.role) || !trim(input.department)) throw new TRPCError({ code: "BAD_REQUEST", message: "Consultant identity and organizational fields are required." }); if (!Number.isFinite(input.weeklyCapacityHours) || input.weeklyCapacityHours <= 0) throw new TRPCError({ code: "BAD_REQUEST", message: "Weekly capacity must be greater than zero." }); if (!Number.isFinite(input.billingRate) || input.billingRate < 0) throw new TRPCError({ code: "BAD_REQUEST", message: "Billing rate must be non-negative." }); if (!validDate(input.startDate)) throw new TRPCError({ code: "BAD_REQUEST", message: "Start date must be valid." }); }
-function validateEntry(input: TimeEntryInput) { if (!validDate(input.workDate)) throw new TRPCError({ code: "BAD_REQUEST", message: "Work date must be valid." }); if (!trim(input.description)) throw new TRPCError({ code: "BAD_REQUEST", message: "Description is required." }); if (!Number.isFinite(input.hours) || input.hours <= 0 || input.hours > 24) throw new TRPCError({ code: "BAD_REQUEST", message: "Hours must be greater than zero and no more than 24 per entry." }); if (input.billingRate != null && (!Number.isFinite(input.billingRate) || input.billingRate < 0)) throw new TRPCError({ code: "BAD_REQUEST", message: "Billing rate must be non-negative." }); }
-function mongoError(error: unknown, fallback: string): never { if (error instanceof TRPCError) throw error; const message = String(error); if (message.includes("E11000")) throw new TRPCError({ code: "CONFLICT", message: "The record conflicts with an existing unique business record." }); throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: fallback }); }
+export interface ClientInput {
+  clientCode: string;
+  name: string;
+  status: "Active" | "Inactive";
+  defaultCurrency: CurrencyCode;
+}
 
-export async function listConsultants(actor: User) { const db = await requireMongoDb(); return (await collection<ConsultantDocument>(db, "consultants").find({ ...consultantScope(actor), ...orgFilter(actor) }).sort({ lastName: 1, firstName: 1 }).toArray()).map((row) => serializeConsultantResponse(row, actor)); }
-export async function getConsultant(value: string, actor: User) { const db = await requireMongoDb(); const row = await collection<ConsultantDocument>(db, "consultants").findOne({ _id: recordId(value) }); if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Consultant not found." }); assertRecordScope(actor, value); assertOrganizationScope(actor, row.organizationId ? id(row.organizationId) : null); return serializeConsultantResponse(row, actor); }
-export async function createConsultant(input: ConsultantInput, actor?: User) { validateConsultant(input); const db = await requireMongoDb(); const now = new Date(); const orgId = actor?.organizationId ? recordId(actor.organizationId) : null; try { const result = await collection<ConsultantDocument>(db, "consultants").insertOne({ _id: new ObjectId(), organizationId: orgId, ...input, employeeCode: trim(input.employeeCode), firstName: trim(input.firstName), lastName: trim(input.lastName), email: trim(input.email), role: trim(input.role), department: trim(input.department), createdAt: now, updatedAt: now }); return getConsultant(id(result.insertedId), actor ?? ({ role: "admin", consultantId: null } as User)); } catch (error) { return mongoError(error, "Consultant could not be created."); } }
-export async function updateConsultant(value: string, input: ConsultantInput, actor?: User) { validateConsultant(input); const db = await requireMongoDb(); const key = recordId(value); const current = await collection<ConsultantDocument>(db, "consultants").findOne({ _id: key }); if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Consultant not found." }); if (actor) assertOrganizationScope(actor, current.organizationId ? id(current.organizationId) : null); try { const result = await collection<ConsultantDocument>(db, "consultants").updateOne({ _id: key }, { $set: { ...input, employeeCode: trim(input.employeeCode), firstName: trim(input.firstName), lastName: trim(input.lastName), email: trim(input.email), role: trim(input.role), department: trim(input.department), updatedAt: new Date() } }); if (!result.matchedCount) throw new TRPCError({ code: "NOT_FOUND", message: "Consultant not found." }); return getConsultant(value, actor ?? ({ role: "admin", consultantId: null } as User)); } catch (error) { return mongoError(error, "Consultant could not be updated."); } }
-export async function deactivateConsultant(value: string, actor?: User) { const db = await requireMongoDb(); const key = recordId(value); const current = await collection<ConsultantDocument>(db, "consultants").findOne({ _id: key }); if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Consultant not found." }); if (actor) assertOrganizationScope(actor, current.organizationId ? id(current.organizationId) : null); const result = await collection<ConsultantDocument>(db, "consultants").updateOne({ _id: key }, { $set: { employmentStatus: "Inactive", updatedAt: new Date() } }); if (!result.matchedCount) throw new TRPCError({ code: "NOT_FOUND", message: "Consultant not found." }); return getConsultant(value, actor ?? ({ role: "admin", consultantId: null } as User)); }
+export interface ProjectInput {
+  clientId: string;
+  name: string;
+  status: "Active" | "On hold" | "Closed";
+  billingCurrency: CurrencyCode;
+  budgetCapHours?: number | null;
+  budgetCapAmount?: number | null;
+  startDate?: string | null;
+  endDate?: string | null;
+}
 
-export async function listClients(actor: User) { assertReferenceScope(actor); const db = await requireMongoDb(); return (await collection<ClientDocument>(db, "clients").find({ ...orgFilter(actor) }).sort({ name: 1 }).toArray()).map(toClient); }
-export async function getClient(value: string, actor: User) { assertReferenceScope(actor); const db = await requireMongoDb(); const row = await collection<ClientDocument>(db, "clients").findOne({ _id: recordId(value) }); if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Client not found." }); assertOrganizationScope(actor, row.organizationId ? id(row.organizationId) : null); return toClient(row); }
-export async function createClient(input: ClientInput, actor?: User) { if (!trim(input.clientCode) || !trim(input.name)) throw new TRPCError({ code: "BAD_REQUEST", message: "Client code and name are required." }); const db = await requireMongoDb(); const now = new Date(); const orgId = actor?.organizationId ? recordId(actor.organizationId) : null; try { const result = await collection<ClientDocument>(db, "clients").insertOne({ _id: new ObjectId(), organizationId: orgId, ...input, clientCode: trim(input.clientCode), name: trim(input.name), createdAt: now, updatedAt: now }); return getClient(id(result.insertedId), actor ?? ({ role: "admin", consultantId: null } as User)); } catch (error) { return mongoError(error, "Client could not be created."); } }
-export async function updateClient(value: string, input: ClientInput, actor?: User) { if (!trim(input.clientCode) || !trim(input.name)) throw new TRPCError({ code: "BAD_REQUEST", message: "Client code and name are required." }); const db = await requireMongoDb(); const key = recordId(value); const current = await collection<ClientDocument>(db, "clients").findOne({ _id: key }); if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Client not found." }); if (actor) assertOrganizationScope(actor, current.organizationId ? id(current.organizationId) : null); try { const result = await collection<ClientDocument>(db, "clients").updateOne({ _id: key }, { $set: { ...input, clientCode: trim(input.clientCode), name: trim(input.name), updatedAt: new Date() } }); if (!result.matchedCount) throw new TRPCError({ code: "NOT_FOUND", message: "Client not found." }); return getClient(value, actor ?? ({ role: "admin", consultantId: null } as User)); } catch (error) { return mongoError(error, "Client could not be updated."); } }
+export interface TimeEntryInput {
+  consultantId: string;
+  clientId: string;
+  projectId: string;
+  workDate: string;
+  description: string;
+  hours: number;
+  billingClassification: BillingClassification;
+  billingRate?: number | null;
+  currency?: CurrencyCode | null;
+}
 
-export async function listProjects(actor: User) { assertReferenceScope(actor); const db = await requireMongoDb(); return (await collection<ProjectDocument>(db, "projects").find({ ...orgFilter(actor) }).sort({ name: 1 }).toArray()).map(toProject); }
-export async function getProject(value: string, actor: User) { assertReferenceScope(actor); const db = await requireMongoDb(); const row = await collection<ProjectDocument>(db, "projects").findOne({ _id: recordId(value) }); if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Project not found." }); assertOrganizationScope(actor, row.organizationId ? id(row.organizationId) : null); return toProject(row); }
-function validateProject(input: ProjectInput) { if (!trim(input.name)) throw new TRPCError({ code: "BAD_REQUEST", message: "Project name is required." }); if (input.startDate && !validDate(input.startDate)) throw new TRPCError({ code: "BAD_REQUEST", message: "Project start date must be valid." }); if (input.endDate && !validDate(input.endDate)) throw new TRPCError({ code: "BAD_REQUEST", message: "Project end date must be valid." }); }
-async function assertProjectClient(db: Awaited<ReturnType<typeof requireMongoDb>>, input: ProjectInput) { const client = await collection<ClientDocument>(db, "clients").findOne({ _id: recordId(input.clientId) }); if (!client) throw new TRPCError({ code: "BAD_REQUEST", message: "Project client does not exist." }); return client; }
-export async function createProject(input: ProjectInput, actor?: User) { validateProject(input); const db = await requireMongoDb(); await assertProjectClient(db, input); const now = new Date(); const orgId = actor?.organizationId ? recordId(actor.organizationId) : null; try { const result = await collection<ProjectDocument>(db, "projects").insertOne({ _id: new ObjectId(), organizationId: orgId, ...input, clientId: recordId(input.clientId), name: trim(input.name), budgetCapHours: input.budgetCapHours ?? null, budgetCapAmount: input.budgetCapAmount ?? null, startDate: input.startDate ?? null, endDate: input.endDate ?? null, createdAt: now, updatedAt: now }); return getProject(id(result.insertedId), actor ?? ({ role: "admin", consultantId: null } as User)); } catch (error) { return mongoError(error, "Project could not be created."); } }
-export async function updateProject(value: string, input: ProjectInput, actor?: User) { validateProject(input); const db = await requireMongoDb(); await assertProjectClient(db, input); const key = recordId(value); const current = await collection<ProjectDocument>(db, "projects").findOne({ _id: key }); if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Project not found." }); if (actor) assertOrganizationScope(actor, current.organizationId ? id(current.organizationId) : null); try { const result = await collection<ProjectDocument>(db, "projects").updateOne({ _id: key }, { $set: { ...input, clientId: recordId(input.clientId), name: trim(input.name), budgetCapHours: input.budgetCapHours ?? null, budgetCapAmount: input.budgetCapAmount ?? null, startDate: input.startDate ?? null, endDate: input.endDate ?? null, updatedAt: new Date() } }); if (!result.matchedCount) throw new TRPCError({ code: "NOT_FOUND", message: "Project not found." }); return getProject(value, actor ?? ({ role: "admin", consultantId: null } as User)); } catch (error) { return mongoError(error, "Project could not be updated."); } }
+function validateConsultant(input: ConsultantInput) {
+  if (!trim(input.employeeCode) || !trim(input.firstName) || !trim(input.lastName) || !trim(input.email) || !trim(input.role) || !trim(input.department)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Consultant identity and organizational fields are required." });
+  }
+  if (!Number.isFinite(input.weeklyCapacityHours) || input.weeklyCapacityHours <= 0) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Weekly capacity must be greater than zero." });
+  }
+  if (!Number.isFinite(input.billingRate) || input.billingRate < 0) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Billing rate must be non-negative." });
+  }
+  if (!validDate(input.startDate)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Start date must be valid." });
+  }
+}
 
-async function resolveContext(db: Awaited<ReturnType<typeof requireMongoDb>>, input: TimeEntryInput) { const consultantId = recordId(input.consultantId); const clientId = recordId(input.clientId); const projectId = recordId(input.projectId); const [consultant, client, project] = await Promise.all([collection<ConsultantDocument>(db, "consultants").findOne({ _id: consultantId }), collection<ClientDocument>(db, "clients").findOne({ _id: clientId }), collection<ProjectDocument>(db, "projects").findOne({ _id: projectId })]); if (!consultant || !client || !project) throw new TRPCError({ code: "BAD_REQUEST", message: "Consultant, client, and project relationships must be valid." }); if (!project.clientId.equals(clientId)) throw new TRPCError({ code: "BAD_REQUEST", message: "Project must belong to the selected client." }); return { consultantId, clientId, projectId, consultant, client, project }; }
-function duplicateFilter(input: TimeEntryInput, exclude?: ObjectId): Filter<TimeEntryDocument> { return { ...(exclude ? { _id: { $ne: exclude } } : {}), consultantId: recordId(input.consultantId), clientId: recordId(input.clientId), projectId: recordId(input.projectId), workDate: input.workDate, description: trim(input.description), hours: input.hours, billingClassification: input.billingClassification }; }
+function validateEntry(input: TimeEntryInput) {
+  if (!validDate(input.workDate)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Work date must be valid." });
+  }
+  if (!trim(input.description)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Description is required." });
+  }
+  if (!Number.isFinite(input.hours) || input.hours <= 0 || input.hours > 24) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Hours must be greater than zero and no more than 24 per entry." });
+  }
+  if (input.billingRate != null && (!Number.isFinite(input.billingRate) || input.billingRate < 0)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Billing rate must be non-negative." });
+  }
+}
+
+function mongoError(error: unknown, fallback: string): never {
+  if (error instanceof TRPCError) throw error;
+  const message = String(error);
+  if (message.includes("E11000")) {
+    throw new TRPCError({ code: "CONFLICT", message: "The record conflicts with an existing unique business record." });
+  }
+  throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: fallback });
+}
+
+export async function listConsultants(actor: User) {
+  const db = await requireMongoDb();
+  const rows = await collection<ConsultantDocument>(db, "consultants")
+    .find({ ...consultantScope(actor), ...orgFilter(actor) })
+    .sort({ lastName: 1, firstName: 1 })
+    .toArray();
+  return rows.map((row) => serializeConsultantResponse(row, actor));
+}
+
+export async function getConsultant(value: string, actor: User) {
+  const db = await requireMongoDb();
+  const row = await collection<ConsultantDocument>(db, "consultants").findOne({ _id: recordId(value) });
+  if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Consultant not found." });
+  assertRecordScope(actor, value);
+  assertOrganizationScope(actor, row.organizationId ? id(row.organizationId) : null);
+  return serializeConsultantResponse(row, actor);
+}
+
+export async function createConsultant(input: ConsultantInput, actor?: User) {
+  validateConsultant(input);
+  const db = await requireMongoDb();
+  const now = new Date();
+  const orgId = actor?.organizationId ? recordId(actor.organizationId) : null;
+  try {
+    const result = await collection<ConsultantDocument>(db, "consultants").insertOne({
+      _id: new ObjectId(),
+      organizationId: orgId,
+      ...input,
+      employeeCode: trim(input.employeeCode),
+      firstName: trim(input.firstName),
+      lastName: trim(input.lastName),
+      email: trim(input.email),
+      role: trim(input.role),
+      department: trim(input.department),
+      createdAt: now,
+      updatedAt: now,
+    });
+    return getConsultant(id(result.insertedId), actor ?? ({ role: "admin", consultantId: null } as User));
+  } catch (error) {
+    return mongoError(error, "Consultant could not be created.");
+  }
+}
+
+export async function updateConsultant(value: string, input: ConsultantInput, actor?: User) {
+  validateConsultant(input);
+  const db = await requireMongoDb();
+  const key = recordId(value);
+  const current = await collection<ConsultantDocument>(db, "consultants").findOne({ _id: key });
+  if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Consultant not found." });
+  if (actor) assertOrganizationScope(actor, current.organizationId ? id(current.organizationId) : null);
+  try {
+    const result = await collection<ConsultantDocument>(db, "consultants").updateOne(
+      { _id: key },
+      {
+        $set: {
+          ...input,
+          employeeCode: trim(input.employeeCode),
+          firstName: trim(input.firstName),
+          lastName: trim(input.lastName),
+          email: trim(input.email),
+          role: trim(input.role),
+          department: trim(input.department),
+          updatedAt: new Date(),
+        },
+      },
+    );
+    if (!result.matchedCount) throw new TRPCError({ code: "NOT_FOUND", message: "Consultant not found." });
+    return getConsultant(value, actor ?? ({ role: "admin", consultantId: null } as User));
+  } catch (error) {
+    return mongoError(error, "Consultant could not be updated.");
+  }
+}
+
+export async function deactivateConsultant(value: string, actor?: User) {
+  const db = await requireMongoDb();
+  const key = recordId(value);
+  const current = await collection<ConsultantDocument>(db, "consultants").findOne({ _id: key });
+  if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Consultant not found." });
+  if (actor) assertOrganizationScope(actor, current.organizationId ? id(current.organizationId) : null);
+  const result = await collection<ConsultantDocument>(db, "consultants").updateOne(
+    { _id: key },
+    { $set: { employmentStatus: "Inactive", updatedAt: new Date() } },
+  );
+  if (!result.matchedCount) throw new TRPCError({ code: "NOT_FOUND", message: "Consultant not found." });
+  return getConsultant(value, actor ?? ({ role: "admin", consultantId: null } as User));
+}
+
+export async function listClients(actor: User) {
+  assertReferenceScope(actor);
+  const db = await requireMongoDb();
+  const rows = await collection<ClientDocument>(db, "clients").find({ ...orgFilter(actor) }).sort({ name: 1 }).toArray();
+  return rows.map(toClient);
+}
+
+export async function getClient(value: string, actor: User) {
+  assertReferenceScope(actor);
+  const db = await requireMongoDb();
+  const row = await collection<ClientDocument>(db, "clients").findOne({ _id: recordId(value) });
+  if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Client not found." });
+  assertOrganizationScope(actor, row.organizationId ? id(row.organizationId) : null);
+  return toClient(row);
+}
+
+export async function createClient(input: ClientInput, actor?: User) {
+  if (!trim(input.clientCode) || !trim(input.name)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Client code and name are required." });
+  }
+  const db = await requireMongoDb();
+  const now = new Date();
+  const orgId = actor?.organizationId ? recordId(actor.organizationId) : null;
+  try {
+    const result = await collection<ClientDocument>(db, "clients").insertOne({
+      _id: new ObjectId(),
+      organizationId: orgId,
+      ...input,
+      clientCode: trim(input.clientCode),
+      name: trim(input.name),
+      createdAt: now,
+      updatedAt: now,
+    });
+    return getClient(id(result.insertedId), actor ?? ({ role: "admin", consultantId: null } as User));
+  } catch (error) {
+    return mongoError(error, "Client could not be created.");
+  }
+}
+
+export async function updateClient(value: string, input: ClientInput, actor?: User) {
+  if (!trim(input.clientCode) || !trim(input.name)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Client code and name are required." });
+  }
+  const db = await requireMongoDb();
+  const key = recordId(value);
+  const current = await collection<ClientDocument>(db, "clients").findOne({ _id: key });
+  if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Client not found." });
+  if (actor) assertOrganizationScope(actor, current.organizationId ? id(current.organizationId) : null);
+  try {
+    const result = await collection<ClientDocument>(db, "clients").updateOne(
+      { _id: key },
+      { $set: { ...input, clientCode: trim(input.clientCode), name: trim(input.name), updatedAt: new Date() } },
+    );
+    if (!result.matchedCount) throw new TRPCError({ code: "NOT_FOUND", message: "Client not found." });
+    return getClient(value, actor ?? ({ role: "admin", consultantId: null } as User));
+  } catch (error) {
+    return mongoError(error, "Client could not be updated.");
+  }
+}
+
+export async function listProjects(actor: User) {
+  assertReferenceScope(actor);
+  const db = await requireMongoDb();
+  const rows = await collection<ProjectDocument>(db, "projects").find({ ...orgFilter(actor) }).sort({ name: 1 }).toArray();
+  return rows.map(toProject);
+}
+
+export async function getProject(value: string, actor: User) {
+  assertReferenceScope(actor);
+  const db = await requireMongoDb();
+  const row = await collection<ProjectDocument>(db, "projects").findOne({ _id: recordId(value) });
+  if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Project not found." });
+  assertOrganizationScope(actor, row.organizationId ? id(row.organizationId) : null);
+  return toProject(row);
+}
+
+function validateProject(input: ProjectInput) {
+  if (!trim(input.name)) throw new TRPCError({ code: "BAD_REQUEST", message: "Project name is required." });
+  if (input.startDate && !validDate(input.startDate)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Project start date must be valid." });
+  }
+  if (input.endDate && !validDate(input.endDate)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Project end date must be valid." });
+  }
+}
+
+async function assertProjectClient(db: Awaited<ReturnType<typeof requireMongoDb>>, input: ProjectInput) {
+  const client = await collection<ClientDocument>(db, "clients").findOne({ _id: recordId(input.clientId) });
+  if (!client) throw new TRPCError({ code: "BAD_REQUEST", message: "Project client does not exist." });
+  return client;
+}
+
+export async function createProject(input: ProjectInput, actor?: User) {
+  validateProject(input);
+  const db = await requireMongoDb();
+  await assertProjectClient(db, input);
+  const now = new Date();
+  const orgId = actor?.organizationId ? recordId(actor.organizationId) : null;
+  try {
+    const result = await collection<ProjectDocument>(db, "projects").insertOne({
+      _id: new ObjectId(),
+      organizationId: orgId,
+      ...input,
+      clientId: recordId(input.clientId),
+      name: trim(input.name),
+      budgetCapHours: input.budgetCapHours ?? null,
+      budgetCapAmount: input.budgetCapAmount ?? null,
+      startDate: input.startDate ?? null,
+      endDate: input.endDate ?? null,
+      createdAt: now,
+      updatedAt: now,
+    });
+    return getProject(id(result.insertedId), actor ?? ({ role: "admin", consultantId: null } as User));
+  } catch (error) {
+    return mongoError(error, "Project could not be created.");
+  }
+}
+
+export async function updateProject(value: string, input: ProjectInput, actor?: User) {
+  validateProject(input);
+  const db = await requireMongoDb();
+  await assertProjectClient(db, input);
+  const key = recordId(value);
+  const current = await collection<ProjectDocument>(db, "projects").findOne({ _id: key });
+  if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Project not found." });
+  if (actor) assertOrganizationScope(actor, current.organizationId ? id(current.organizationId) : null);
+  try {
+    const result = await collection<ProjectDocument>(db, "projects").updateOne(
+      { _id: key },
+      {
+        $set: {
+          ...input,
+          clientId: recordId(input.clientId),
+          name: trim(input.name),
+          budgetCapHours: input.budgetCapHours ?? null,
+          budgetCapAmount: input.budgetCapAmount ?? null,
+          startDate: input.startDate ?? null,
+          endDate: input.endDate ?? null,
+          updatedAt: new Date(),
+        },
+      },
+    );
+    if (!result.matchedCount) throw new TRPCError({ code: "NOT_FOUND", message: "Project not found." });
+    return getProject(value, actor ?? ({ role: "admin", consultantId: null } as User));
+  } catch (error) {
+    return mongoError(error, "Project could not be updated.");
+  }
+}
+
+async function resolveContext(db: Awaited<ReturnType<typeof requireMongoDb>>, input: TimeEntryInput) {
+  const consultantId = recordId(input.consultantId);
+  const clientId = recordId(input.clientId);
+  const projectId = recordId(input.projectId);
+  const [consultant, client, project] = await Promise.all([
+    collection<ConsultantDocument>(db, "consultants").findOne({ _id: consultantId }),
+    collection<ClientDocument>(db, "clients").findOne({ _id: clientId }),
+    collection<ProjectDocument>(db, "projects").findOne({ _id: projectId }),
+  ]);
+  if (!consultant || !client || !project) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Consultant, client, and project relationships must be valid." });
+  }
+  if (!project.clientId.equals(clientId)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Project must belong to the selected client." });
+  }
+  return { consultantId, clientId, projectId, consultant, client, project };
+}
+
+function duplicateFilter(input: TimeEntryInput, exclude?: ObjectId): Filter<TimeEntryDocument> {
+  return {
+    ...(exclude ? { _id: { $ne: exclude } } : {}),
+    consultantId: recordId(input.consultantId),
+    clientId: recordId(input.clientId),
+    projectId: recordId(input.projectId),
+    workDate: input.workDate,
+    description: trim(input.description),
+    hours: input.hours,
+    billingClassification: input.billingClassification,
+  };
+}
 
 export async function listTimeEntries(input: { consultantId?: string; clientId?: string; projectId?: string; billingClassification?: BillingClassification; status?: TimeEntryStatus; from?: string; to?: string; query?: string; page: number; pageSize: number }, actor: User) {
   const db = await requireMongoDb();
@@ -1038,7 +1436,7 @@ export async function getOperationalAlerts(actor: User): Promise<OperationalAler
   const now = new Date();
   const nowIso = now.toISOString();
 
-  // 1. Project Budget Alerts
+  // Project budget caps
   if (actor.role !== "consultant") {
     try {
       const budgetSummaries = await listProjectBudgetSummaries(actor);
@@ -1072,11 +1470,11 @@ export async function getOperationalAlerts(actor: User): Promise<OperationalAler
         }
       }
     } catch {
-      // Continue aggregating other alerts
+      // Skip budget alerts if summary lookup fails so other operational alerts still surface.
     }
   }
 
-  // 2. Pending Timesheet Approval Backlog (> 48 hours)
+  // Pending timesheet approval backlog (> 48 hours)
   if (hasPermission(actor.role, "time.approve")) {
     try {
       const timeEntriesCol = collection<TimeEntryDocument>(db, "timeEntries");
@@ -1102,11 +1500,11 @@ export async function getOperationalAlerts(actor: User): Promise<OperationalAler
         });
       }
     } catch {
-      // Continue
+      // Ignore partial alert failures
     }
   }
 
-  // 3. Consultant Capacity Overrun Alerts
+  // Weekly consultant capacity overruns
   if (hasPermission(actor.role, "consultants.manage")) {
     try {
       const consultants = await collection<ConsultantDocument>(db, "consultants")
@@ -1146,7 +1544,7 @@ export async function getOperationalAlerts(actor: User): Promise<OperationalAler
         }
       }
     } catch {
-      // Continue
+      // Ignore partial alert failures
     }
   }
 

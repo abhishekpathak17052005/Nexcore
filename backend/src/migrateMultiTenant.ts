@@ -17,7 +17,6 @@ export async function runMultiTenantMigration(): Promise<MigrationSummary> {
   const db = await requireMongoDb();
   const now = new Date();
 
-  // 1. Ensure or find Primary Organization
   const orgsCollection = collection<MongoOrganization>(db, "organizations");
   let primaryOrg = await orgsCollection.findOne({ slug: "nexcore-tech" });
 
@@ -39,92 +38,27 @@ export async function runMultiTenantMigration(): Promise<MigrationSummary> {
   }
 
   const primaryOrgId = primaryOrg._id;
+  const unassignedFilter = {
+    $or: [{ organizationId: { $exists: false } }, { organizationId: null }],
+  };
 
-  // 2. Associate unassigned users with primary organization
-  const usersCollection = collection<MongoUser>(db, "users");
-  const userResult = await usersCollection.updateMany(
-    {
-      $or: [
-        { organizationId: { $exists: false } },
-        { organizationId: null },
-      ],
-    },
-    {
-      $set: {
-        organizationId: primaryOrgId,
-        membershipStatus: "active",
-        updatedAt: now,
-      },
-    },
-  );
-
-  // 3. Associate unassigned consultants
-  const consultantsCollection = collection<ConsultantDocument>(db, "consultants");
-  const consultantResult = await consultantsCollection.updateMany(
-    {
-      $or: [
-        { organizationId: { $exists: false } },
-        { organizationId: null },
-      ],
-    },
-    {
-      $set: {
-        organizationId: primaryOrgId,
-        updatedAt: now,
-      },
-    },
-  );
-
-  // 4. Associate unassigned clients
-  const clientsCollection = collection<ClientDocument>(db, "clients");
-  const clientResult = await clientsCollection.updateMany(
-    {
-      $or: [
-        { organizationId: { $exists: false } },
-        { organizationId: null },
-      ],
-    },
-    {
-      $set: {
-        organizationId: primaryOrgId,
-        updatedAt: now,
-      },
-    },
-  );
-
-  // 5. Associate unassigned projects
-  const projectsCollection = collection<ProjectDocument>(db, "projects");
-  const projectResult = await projectsCollection.updateMany(
-    {
-      $or: [
-        { organizationId: { $exists: false } },
-        { organizationId: null },
-      ],
-    },
-    {
-      $set: {
-        organizationId: primaryOrgId,
-        updatedAt: now,
-      },
-    },
-  );
-
-  // 6. Associate unassigned time entries
-  const timeEntriesCollection = collection<TimeEntryDocument>(db, "timeEntries");
-  const timeEntryResult = await timeEntriesCollection.updateMany(
-    {
-      $or: [
-        { organizationId: { $exists: false } },
-        { organizationId: null },
-      ],
-    },
-    {
-      $set: {
-        organizationId: primaryOrgId,
-        updatedAt: now,
-      },
-    },
-  );
+  const [userResult, consultantResult, clientResult, projectResult, timeEntryResult] = await Promise.all([
+    collection<MongoUser>(db, "users").updateMany(unassignedFilter, {
+      $set: { organizationId: primaryOrgId, membershipStatus: "active", updatedAt: now },
+    }),
+    collection<ConsultantDocument>(db, "consultants").updateMany(unassignedFilter, {
+      $set: { organizationId: primaryOrgId, updatedAt: now },
+    }),
+    collection<ClientDocument>(db, "clients").updateMany(unassignedFilter, {
+      $set: { organizationId: primaryOrgId, updatedAt: now },
+    }),
+    collection<ProjectDocument>(db, "projects").updateMany(unassignedFilter, {
+      $set: { organizationId: primaryOrgId, updatedAt: now },
+    }),
+    collection<TimeEntryDocument>(db, "timeEntries").updateMany(unassignedFilter, {
+      $set: { organizationId: primaryOrgId, updatedAt: now },
+    }),
+  ]);
 
   const summary: MigrationSummary = {
     organizationId: primaryOrgId.toHexString(),

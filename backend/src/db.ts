@@ -20,7 +20,7 @@ import type {
   JoinRequest,
   NotificationItem,
 } from "./types";
-import { ENV } from "./_core/env";
+import { ENV } from "./core/env";
 import { hashPassword, normalizeEmail } from "./password";
 import { ObjectId, type Filter } from "mongodb";
 
@@ -300,10 +300,6 @@ export async function setUserStatus(targetUserId: string, status: UserStatus): P
   return toUser(result);
 }
 
-/* ========================================================================= */
-/* MULTI-TENANT: ORGANIZATIONS                                               */
-/* ========================================================================= */
-
 export function normalizeSlug(raw: string): string {
   return raw
     .toLowerCase()
@@ -438,10 +434,6 @@ export async function searchOrganizations(query: string, limit = 20): Promise<Ar
     slug: d.slug,
   }));
 }
-
-/* ========================================================================= */
-/* MULTI-TENANT: JOIN REQUESTS                                               */
-/* ========================================================================= */
 
 export async function createJoinRequest(params: {
   organizationId: string;
@@ -756,10 +748,6 @@ export async function withdrawJoinRequest(params: {
   const updated = await collection<MongoJoinRequest>(db, "organizationJoinRequests").findOne({ _id: reqKey });
   return toJoinRequest(updated!, org?.name);
 }
-
-/* ========================================================================= */
-/* MULTI-TENANT: PERSISTENT IN-APP NOTIFICATIONS                             */
-/* ========================================================================= */
 
 export async function createNotification(params: {
   recipientUserId: ObjectId;
