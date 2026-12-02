@@ -71,7 +71,9 @@ export default function Home({
   const canViewFinancials = can("metrics.financial");
   const canViewRetainers = can("clients.read");
   const canReviewExpenses = can("expenses.approve");
-  const isAdmin = can("users.manage") && Boolean(user?.organizationId);
+  const isAdmin =
+    can("users.manage") &&
+    (user?.role === "superadmin" || Boolean(user?.organizationId));
   const activeConsultants = useMemo(
     () =>
       consultants.filter(
@@ -1182,7 +1184,7 @@ interface OrganizationAttendanceRow {
   userId: string;
   name: string | null;
   email: string | null;
-  role: "admin" | "manager" | "finance" | "consultant" | "user";
+  role: "superadmin" | "admin" | "manager" | "finance" | "consultant" | "user";
   status: "active" | "disabled";
   consultantId: string | null;
   isSignedIn: boolean;

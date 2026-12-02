@@ -1,4 +1,9 @@
-export type ReportingPeriod = "this-week" | "this-month" | "last-month" | "this-quarter" | "custom";
+export type ReportingPeriod =
+  | "this-week"
+  | "this-month"
+  | "last-month"
+  | "this-quarter"
+  | "custom";
 
 export type CurrencyCode = "USD" | "EUR" | "GBP" | "INR";
 export type ConsultantStatus = "On track" | "Watch" | "Over capacity";
@@ -38,7 +43,12 @@ export interface Consultant {
   color: string;
 }
 
-export type ConsultantSortKey = "name" | "employeeCode" | "role" | "department" | "weeklyCapacityHours";
+export type ConsultantSortKey =
+  | "name"
+  | "employeeCode"
+  | "role"
+  | "department"
+  | "weeklyCapacityHours";
 
 export interface ConsultantFormValues {
   employeeCode: string;
@@ -138,7 +148,13 @@ export interface DashboardMetrics {
   retainersAtRisk: number;
 }
 
-export type UserRole = "admin" | "manager" | "finance" | "consultant" | "user";
+export type UserRole =
+  | "superadmin"
+  | "admin"
+  | "manager"
+  | "finance"
+  | "consultant"
+  | "user";
 
 export interface Client {
   id: string;
@@ -179,8 +195,14 @@ export interface TimeEntry {
   reviewedAt?: string | null;
   reviewedBy?: string | null;
   rejectionReason?: string | null;
-  clientReference?: Pick<Client, "id" | "name" | "status" | "defaultCurrency"> | null;
-  projectReference?: Pick<Project, "id" | "clientId" | "name" | "status" | "billingCurrency"> | null;
+  clientReference?: Pick<
+    Client,
+    "id" | "name" | "status" | "defaultCurrency"
+  > | null;
+  projectReference?: Pick<
+    Project,
+    "id" | "clientId" | "name" | "status" | "billingCurrency"
+  > | null;
 }
 
 export interface TimeEntryFormValues {
@@ -195,7 +217,15 @@ export interface TimeEntryFormValues {
   currency: CurrencyCode;
 }
 
-export type TimeEntrySortKey = "workDate" | "consultant" | "client" | "project" | "hours" | "billingClassification" | "status" | "estimatedRevenue";
+export type TimeEntrySortKey =
+  | "workDate"
+  | "consultant"
+  | "client"
+  | "project"
+  | "hours"
+  | "billingClassification"
+  | "status"
+  | "estimatedRevenue";
 
 export interface TimeEntryDateRange {
   from: string;
@@ -239,7 +269,13 @@ export interface Invoice {
   updatedAt: string;
 }
 
-export type ExpenseCategory = "Travel" | "Meals" | "Software" | "Equipment" | "Lodging" | "Other";
+export type ExpenseCategory =
+  | "Travel"
+  | "Meals"
+  | "Software"
+  | "Equipment"
+  | "Lodging"
+  | "Other";
 export type ExpenseStatus = "Draft" | "Submitted" | "Approved" | "Rejected";
 
 export interface Expense {

@@ -16,6 +16,7 @@ import {
   LogOut,
   Menu,
   Settings,
+  ShieldCheck,
   Timer,
   UsersRound,
   WalletCards,
@@ -29,6 +30,10 @@ import {
   type ClientRole,
 } from "@/contexts/AuthContext";
 import { trpc } from "@/lib/trpc";
+import {
+  setScopedOrganizationId,
+  useScopedOrganizationId,
+} from "@/lib/orgScope";
 import { NotificationCenter } from "./NotificationCenter";
 
 interface NavEntry {
@@ -41,6 +46,12 @@ interface NavEntry {
 
 const primaryNav: NavEntry[] = [
   { label: "Overview", href: "/", icon: LayoutDashboard },
+  {
+    label: "Platform Control",
+    href: "/superadmin",
+    icon: ShieldCheck,
+    permission: "platform.manage",
+  },
   {
     label: "Consultants",
     href: "/consultants",
@@ -139,6 +150,13 @@ export function AppShell({
 }: AppShellProps) {
   const [location, setLocation] = useLocation();
   const { user, can, logout } = useAuth();
+  const utils = trpc.useUtils();
+  const isSuperadmin = user?.role === "superadmin";
+  const [scopedOrgId, setScopedOrgId] = useScopedOrganizationId();
+  const orgDirectoryQuery = trpc.organizations.search.useQuery(
+    { query: "", limit: 50 },
+    { enabled: isSuperadmin }
+  );
   const signOutAttendanceMutation = trpc.attendance.signOut.useMutation();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -222,6 +240,7 @@ export function AppShell({
 
   const handleSignOut = async () => {
     setProfileOpen(false);
+    setScopedOrganizationId(null);
     try {
       await signOutAttendanceMutation.mutateAsync();
     } catch {
@@ -231,6 +250,11 @@ export function AppShell({
       await logout();
     }
     setLocation("/");
+  };
+
+  const handleScopeChange = async (nextOrgId: string) => {
+    setScopedOrgId(nextOrgId || null);
+    await utils.invalidate();
   };
 
   const orgQuery = trpc.organizations.current.useQuery();
@@ -402,12 +426,53 @@ export function AppShell({
               <Menu size={20} />
             </button>
             <div className="breadcrumbs">
-              <span>{orgQuery.data?.name ?? "Workspace"}</span>
+              <span>
+                {orgQuery.data?.name ??
+                  (isSuperadmin ? "All Organizations" : "Workspace")}
+              </span>
               <span className="breadcrumb-slash">/</span>
               <strong>{currentPage}</strong>
             </div>
           </div>
           <div className="topbar-actions">
+            {isSuperadmin && (
+              <div
+                className="org-scope-switcher"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  padding: "4px 10px",
+                  borderRadius: "10px",
+                  border: "1px solid #A7F3D0",
+                  background: "#ECFDF5",
+                }}
+              >
+                <Building2 size={14} color="#047857" />
+                <select
+                  aria-label="Organization scope"
+                  value={scopedOrgId ?? ""}
+                  onChange={e => handleScopeChange(e.target.value)}
+                  style={{
+                    background: "transparent",
+                    border: "none",
+                    color: "#065F46",
+                    fontSize: "13px",
+                    fontWeight: 600,
+                    outline: "none",
+                    cursor: "pointer",
+                    maxWidth: "190px",
+                  }}
+                >
+                  <option value="">All Organizations (Global)</option>
+                  {(orgDirectoryQuery.data ?? []).map(org => (
+                    <option key={org.id} value={org.id}>
+                      {org.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="topbar-divider" />
             <div className="period-control">
               <CalendarClock size={16} />

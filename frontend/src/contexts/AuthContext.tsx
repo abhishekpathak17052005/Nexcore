@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 
 export type ClientRole =
+  | "superadmin"
   | "admin"
   | "manager"
   | "finance"
@@ -20,9 +21,27 @@ export type ClientPermission =
   | "billing.approve"
   | "metrics.utilization"
   | "metrics.financial"
-  | "users.manage";
+  | "users.manage"
+  | "platform.manage";
 
 const permissions: Record<ClientRole, readonly ClientPermission[]> = {
+  superadmin: [
+    "consultants.read",
+    "consultants.manage",
+    "clients.read",
+    "clients.manage",
+    "projects.read",
+    "projects.manage",
+    "time.read",
+    "time.write",
+    "time.submit",
+    "expenses.approve",
+    "billing.approve",
+    "metrics.utilization",
+    "metrics.financial",
+    "users.manage",
+    "platform.manage",
+  ],
   admin: [
     "consultants.read",
     "consultants.manage",

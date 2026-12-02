@@ -12,7 +12,8 @@
     "db:indexes": "tsx src/createIndexes.ts",
     "db:seed": "tsx src/seedTestUsers.ts",
     "db:seed-orgs": "tsx src/seedOrganizations.ts",
-    "db:seed-nexcore-demo": "tsx src/seedNexcoreDemo.ts"
+    "db:seed-nexcore-demo": "tsx src/seedNexcoreDemo.ts",
+    "db:seed-superadmin": "tsx src/seedSuperadmin.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.693.0",

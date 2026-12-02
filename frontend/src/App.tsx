@@ -17,11 +17,13 @@ import Invoices from "./views/Invoices";
 import Expenses from "./views/Expenses";
 import Reports from "./views/Reports";
 import Settings from "./views/Settings";
+import Superadmin from "./views/Superadmin";
 import LandingPage from "./views/LandingPage";
 import { OnboardingPage } from "./views/OnboardingPage";
 import { PendingApprovalView } from "./views/PendingApprovalView";
 import PublicInfoPage from "./views/PublicInfoPage";
 import { trpc } from "@/lib/trpc";
+import { useScopedOrganizationId } from "@/lib/orgScope";
 import type { BackendStatus } from "@/lib/backendService";
 import {
   AuthProvider,
@@ -210,13 +212,14 @@ function ProtectedView({
   }
 
   if (
-    user.membershipStatus === "pending" ||
-    user.membershipStatus === "rejected"
+    user.role !== "superadmin" &&
+    (user.membershipStatus === "pending" ||
+      user.membershipStatus === "rejected")
   ) {
     return <PendingApprovalView />;
   }
 
-  if (user.membershipStatus === "unassigned") {
+  if (user.role !== "superadmin" && user.membershipStatus === "unassigned") {
     return <OnboardingPage />;
   }
 
@@ -350,6 +353,7 @@ function Router({
   onRetry,
 }: RouterProps) {
   const { user, loading } = useAuth();
+  const [scopedOrgId] = useScopedOrganizationId();
   const timeTrackingProps = {
     period,
     onPeriodChange,
@@ -422,13 +426,24 @@ function Router({
             return <LandingPage />;
           }
           if (
-            user.membershipStatus === "pending" ||
-            user.membershipStatus === "rejected"
+            user.role !== "superadmin" &&
+            (user.membershipStatus === "pending" ||
+              user.membershipStatus === "rejected")
           ) {
             return <PendingApprovalView />;
           }
-          if (user.membershipStatus === "unassigned") {
+          if (
+            user.role !== "superadmin" &&
+            user.membershipStatus === "unassigned"
+          ) {
             return <OnboardingPage />;
+          }
+          if (user.role === "superadmin" && !scopedOrgId) {
+            return (
+              <ProtectedView permission="platform.manage">
+                <Superadmin period={period} onPeriodChange={onPeriodChange} />
+              </ProtectedView>
+            );
           }
           return (
             <ProtectedView>
@@ -592,6 +607,13 @@ function Router({
               backendStatus={backendStatus}
               onRetry={onRetry}
             />
+          </ProtectedView>
+        )}
+      </Route>
+      <Route path="/superadmin">
+        {() => (
+          <ProtectedView permission="platform.manage">
+            <Superadmin period={period} onPeriodChange={onPeriodChange} />
           </ProtectedView>
         )}
       </Route>

@@ -34,6 +34,7 @@ interface SettingsProps {
 }
 
 type ManagedUser = RouterOutputs["users"]["list"][number];
+type AssignableOrgRole = Exclude<UserRole, "superadmin">;
 
 export default function Settings({
   period,
@@ -46,7 +47,7 @@ export default function Settings({
   const [targetUtilization, setTargetUtilization] = useState(75);
   const [savedMsg, setSavedMsg] = useState(false);
   // Admin user management state
-  const isAdmin = user?.role === "admin";
+  const isAdmin = user?.role === "admin" || user?.role === "superadmin";
   const usersQuery = trpc.users.list.useQuery(undefined, { enabled: isAdmin });
   const setRoleMutation = trpc.users.setRole.useMutation();
   const setStatusMutation = trpc.users.setStatus.useMutation();
@@ -84,7 +85,7 @@ export default function Settings({
   });
 
   const [reviewRequestId, setReviewRequestId] = useState<string | null>(null);
-  const [reviewRole, setReviewRole] = useState<UserRole>("consultant");
+  const [reviewRole, setReviewRole] = useState<AssignableOrgRole>("consultant");
   const [reviewConsultantId, setReviewConsultantId] = useState<string>("");
   const [rejectModalId, setRejectModalId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
@@ -108,7 +109,8 @@ export default function Settings({
   });
 
   const [actionUserId, setActionUserId] = useState<string | null>(null);
-  const [selectedNewRole, setSelectedNewRole] = useState<UserRole>("user");
+  const [selectedNewRole, setSelectedNewRole] =
+    useState<AssignableOrgRole>("user");
   const [selectedConsultantId, setSelectedConsultantId] = useState<string>("");
   const [roleError, setRoleError] = useState<string | null>(null);
   const [roleSuccess, setRoleSuccess] = useState<string | null>(null);
@@ -118,11 +120,12 @@ export default function Settings({
   const [newUserName, setNewUserName] = useState("");
   const [newUserEmail, setNewUserEmail] = useState("");
   const [newUserPassword, setNewUserPassword] = useState("");
-  const [newUserRole, setNewUserRole] = useState<UserRole>("consultant");
+  const [newUserRole, setNewUserRole] =
+    useState<AssignableOrgRole>("consultant");
   const [newUserConsultantId, setNewUserConsultantId] = useState<string>("");
 
   const permissions =
-    user?.role === "admin"
+    user?.role === "admin" || user?.role === "superadmin"
       ? [
           "consultants.read",
           "consultants.manage",
@@ -137,6 +140,7 @@ export default function Settings({
           "metrics.utilization",
           "metrics.financial",
           "users.manage",
+          ...(user?.role === "superadmin" ? ["platform.manage"] : []),
         ]
       : user?.role === "manager"
         ? [
@@ -879,7 +883,9 @@ export default function Settings({
                                   <select
                                     value={reviewRole}
                                     onChange={e =>
-                                      setReviewRole(e.target.value as UserRole)
+                                      setReviewRole(
+                                        e.target.value as AssignableOrgRole
+                                      )
                                     }
                                     style={{
                                       padding: "4px 8px",
@@ -972,7 +978,10 @@ export default function Settings({
                                     onClick={() => {
                                       setReviewRequestId(req.id);
                                       setReviewRole(
-                                        req.requestedRole || "consultant"
+                                        req.requestedRole &&
+                                          req.requestedRole !== "superadmin"
+                                          ? req.requestedRole
+                                          : "consultant"
                                       );
                                       setReviewConsultantId("");
                                     }}
@@ -1454,7 +1463,9 @@ export default function Settings({
                         background: "#fff",
                       }}
                       value={newUserRole}
-                      onChange={e => setNewUserRole(e.target.value as UserRole)}
+                      onChange={e =>
+                        setNewUserRole(e.target.value as AssignableOrgRole)
+                      }
                     >
                       <option value="admin">admin</option>
                       <option value="manager">manager</option>
@@ -1616,7 +1627,9 @@ export default function Settings({
                                 }}
                                 value={selectedNewRole}
                                 onChange={e =>
-                                  setSelectedNewRole(e.target.value as UserRole)
+                                  setSelectedNewRole(
+                                    e.target.value as AssignableOrgRole
+                                  )
                                 }
                               >
                                 <option value="admin">admin</option>
@@ -1685,7 +1698,9 @@ export default function Settings({
                                 }}
                                 onClick={() => {
                                   setActionUserId(u.id);
-                                  setSelectedNewRole(u.role);
+                                  setSelectedNewRole(
+                                    u.role === "superadmin" ? "admin" : u.role
+                                  );
                                   setSelectedConsultantId(u.consultantId ?? "");
                                 }}
                               >

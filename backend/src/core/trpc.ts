@@ -48,16 +48,40 @@ export const adminProcedure = t.procedure.use(
   t.middleware(async opts => {
     const { ctx, next } = opts;
 
-    if (!ctx.user || ctx.user.role !== "admin") {
+    if (
+      !ctx.user ||
+      (ctx.user.role !== "admin" && ctx.user.role !== "superadmin")
+    ) {
       throw new TRPCError({ code: "FORBIDDEN", message: NOT_ADMIN_ERR_MSG });
     }
     assertActiveOrganizationMember(ctx.user);
-    if (!ctx.user.organizationId) {
+    if (ctx.user.role === "admin" && !ctx.user.organizationId) {
       throw new TRPCError({
         code: "FORBIDDEN",
         message: "An active organization is required for administrator access.",
       });
     }
+
+    return next({
+      ctx: {
+        ...ctx,
+        user: ctx.user,
+      },
+    });
+  })
+);
+
+export const superadminProcedure = t.procedure.use(
+  t.middleware(async opts => {
+    const { ctx, next } = opts;
+
+    if (!ctx.user || ctx.user.role !== "superadmin") {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "Platform Superadmin access is required.",
+      });
+    }
+    assertActiveOrganizationMember(ctx.user);
 
     return next({
       ctx: {

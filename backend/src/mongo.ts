@@ -34,7 +34,13 @@ export type CurrencyCode = "USD" | "EUR" | "GBP" | "INR";
 export type EmploymentStatus = "Active" | "On leave" | "Inactive";
 export type BillingClassification = "Billable" | "Non-billable";
 export type TimeEntryStatus = "Draft" | "Submitted" | "Approved" | "Rejected";
-export type UserRole = "admin" | "manager" | "finance" | "consultant" | "user";
+export type UserRole =
+  | "superadmin"
+  | "admin"
+  | "manager"
+  | "finance"
+  | "consultant"
+  | "user";
 export type UserStatus = "active" | "disabled";
 export type MembershipStatus = "active" | "pending" | "rejected" | "unassigned";
 export type JoinRequestStatus =
@@ -365,20 +371,18 @@ async function ensureIndexes(db: Db) {
   await db
     .collection("users")
     .updateMany({ consultantId: null }, { $unset: { consultantId: "" } });
-  await db
-    .collection("users")
-    .updateMany({ employeeId: { $exists: false } }, [
-      {
-        $set: {
-          employeeId: {
-            $concat: [
-              "NX-",
-              { $toUpper: { $substrBytes: [{ $toString: "$_id" }, 12, 12] } },
-            ],
-          },
+  await db.collection("users").updateMany({ employeeId: { $exists: false } }, [
+    {
+      $set: {
+        employeeId: {
+          $concat: [
+            "NX-",
+            { $toUpper: { $substrBytes: [{ $toString: "$_id" }, 12, 12] } },
+          ],
         },
       },
-    ]);
+    },
+  ]);
 
   await Promise.all([
     db
@@ -400,20 +404,18 @@ async function ensureIndexes(db: Db) {
         { key: { recipientUserId: 1, read: 1, createdAt: -1 } },
         { key: { organizationId: 1 } },
       ]),
-    db
-      .collection<MongoUser>("users")
-      .createIndexes([
-        { key: { openId: 1 }, unique: true },
-        { key: { employeeId: 1 }, unique: true },
-        { key: { email: 1 }, unique: true, sparse: true },
-        { key: { role: 1 } },
-        {
-          key: { consultantId: 1 },
-          unique: true,
-          partialFilterExpression: { consultantId: { $type: "objectId" } },
-        },
-        { key: { organizationId: 1, membershipStatus: 1 } },
-      ]),
+    db.collection<MongoUser>("users").createIndexes([
+      { key: { openId: 1 }, unique: true },
+      { key: { employeeId: 1 }, unique: true },
+      { key: { email: 1 }, unique: true, sparse: true },
+      { key: { role: 1 } },
+      {
+        key: { consultantId: 1 },
+        unique: true,
+        partialFilterExpression: { consultantId: { $type: "objectId" } },
+      },
+      { key: { organizationId: 1, membershipStatus: 1 } },
+    ]),
     db
       .collection<ConsultantDocument>("consultants")
       .createIndexes([

@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { httpBatchLink, TRPCClientError } from "@trpc/client";
 import superjson from "superjson";
 import { trpc } from "@/lib/trpc";
+import { getScopedOrganizationId } from "@/lib/orgScope";
 import App from "@/App";
 import { useState } from "react";
 
@@ -33,8 +34,14 @@ export default function ClientApp() {
           url: "/api/trpc",
           transformer: superjson,
           fetch(input, init) {
+            const scopedOrgId = getScopedOrganizationId();
+            const headers = new Headers(init?.headers);
+            if (scopedOrgId) {
+              headers.set("x-nexcore-org-id", scopedOrgId);
+            }
             return globalThis.fetch(input, {
               ...(init ?? {}),
+              headers,
               credentials: "include",
             });
           },

@@ -45,7 +45,9 @@ function toUser(record: MongoUser): User {
       : null,
     membershipStatus:
       record.membershipStatus ??
-      (record.organizationId ? "active" : "unassigned"),
+      (record.role === "superadmin" || record.organizationId
+        ? "active"
+        : "unassigned"),
     consultantId: record.consultantId?.toHexString() ?? null,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
@@ -666,18 +668,17 @@ export async function getActiveJoinRequestForUser(
 }
 
 export async function listJoinRequests(
-  organizationId: string,
+  organizationId?: string | null,
   status?: JoinRequestStatus
 ): Promise<JoinRequest[]> {
   const db = await getMongoDb();
   if (!db) return [];
-  const orgKey = objectId(organizationId);
-  const filter: Filter<MongoJoinRequest> = { organizationId: orgKey };
+  const filter: Filter<MongoJoinRequest> = {};
+  if (organizationId) {
+    filter.organizationId = objectId(organizationId);
+  }
   if (status) filter.status = status;
 
-  const org = await collection<MongoOrganization>(db, "organizations").findOne({
-    _id: orgKey,
-  });
   const docs = await collection<MongoJoinRequest>(
     db,
     "organizationJoinRequests"
@@ -686,7 +687,19 @@ export async function listJoinRequests(
     .sort({ createdAt: -1 })
     .toArray();
 
-  return docs.map(d => toJoinRequest(d, org?.name));
+  const orgIds = Array.from(
+    new Set(docs.map(d => d.organizationId.toHexString()))
+  ).map(id => objectId(id));
+  const orgs = orgIds.length
+    ? await collection<MongoOrganization>(db, "organizations")
+        .find({ _id: { $in: orgIds } })
+        .toArray()
+    : [];
+  const orgNameMap = new Map(orgs.map(o => [o._id.toHexString(), o.name]));
+
+  return docs.map(d =>
+    toJoinRequest(d, orgNameMap.get(d.organizationId.toHexString()))
+  );
 }
 
 export async function approveJoinRequest(params: {
@@ -698,28 +711,36 @@ export async function approveJoinRequest(params: {
   const db = await getMongoDb();
   if (!db) throw new Error("MongoDB is not available");
 
+  if (params.assignedRole === "superadmin") {
+    throw new Error("Superadmin role cannot be assigned via join requests.");
+  }
+
   const reqKey = objectId(params.requestId);
   const reviewerKey = objectId(params.reviewerAdminId);
 
-  // Verify reviewer is an admin
+  // Verify reviewer is a superadmin or an organization admin
   const reviewer = await collection<MongoUser>(db, "users").findOne({
     _id: reviewerKey,
   });
-  if (!reviewer || reviewer.role !== "admin" || !reviewer.organizationId) {
+  const isSuperadmin = reviewer?.role === "superadmin";
+  const isOrgAdmin =
+    reviewer?.role === "admin" && Boolean(reviewer.organizationId);
+  if (!reviewer || (!isSuperadmin && !isOrgAdmin)) {
     throw new Error(
       "Only an authorized organization administrator can approve join requests."
     );
   }
 
-  // Load and atomically verify request is still PENDING for the admin's organization
+  // Load and atomically verify request is still PENDING (scoped unless superadmin)
   const now = new Date();
+  const requestFilter: Filter<MongoJoinRequest> = { _id: reqKey };
+  if (!isSuperadmin && reviewer.organizationId) {
+    requestFilter.organizationId = reviewer.organizationId;
+  }
   const request = await collection<MongoJoinRequest>(
     db,
     "organizationJoinRequests"
-  ).findOne({
-    _id: reqKey,
-    organizationId: reviewer.organizationId,
-  });
+  ).findOne(requestFilter);
 
   if (!request) {
     throw new Error(
@@ -798,19 +819,23 @@ export async function rejectJoinRequest(params: {
   const reviewer = await collection<MongoUser>(db, "users").findOne({
     _id: reviewerKey,
   });
-  if (!reviewer || reviewer.role !== "admin" || !reviewer.organizationId) {
+  const isSuperadmin = reviewer?.role === "superadmin";
+  const isOrgAdmin =
+    reviewer?.role === "admin" && Boolean(reviewer.organizationId);
+  if (!reviewer || (!isSuperadmin && !isOrgAdmin)) {
     throw new Error(
       "Only an authorized organization administrator can reject join requests."
     );
   }
 
+  const requestFilter: Filter<MongoJoinRequest> = { _id: reqKey };
+  if (!isSuperadmin && reviewer.organizationId) {
+    requestFilter.organizationId = reviewer.organizationId;
+  }
   const request = await collection<MongoJoinRequest>(
     db,
     "organizationJoinRequests"
-  ).findOne({
-    _id: reqKey,
-    organizationId: reviewer.organizationId,
-  });
+  ).findOne(requestFilter);
 
   if (!request) {
     throw new Error(
@@ -1017,4 +1042,62 @@ export async function markAllNotificationsAsRead(
     { $set: { read: true, readAt: new Date() } }
   );
   return result.modifiedCount;
+}
+
+export async function promoteOrCreateSuperadmin(params: {
+  email: string;
+  password?: string;
+  name?: string;
+  resetPasswordIfExists?: boolean;
+}): Promise<User> {
+  const db = await getMongoDb();
+  if (!db) throw new Error("MongoDB is not available");
+
+  const normalized = normalizeEmail(params.email);
+  const existing = await getAuthUserByEmail(normalized);
+  const now = new Date();
+
+  if (existing) {
+    const updateFields: Record<string, unknown> = {
+      role: "superadmin",
+      status: "active",
+      membershipStatus: "active",
+      organizationId: null,
+      updatedAt: now,
+    };
+    if (params.name?.trim()) {
+      updateFields.name = params.name.trim();
+    }
+    if (
+      params.password &&
+      (params.resetPasswordIfExists || !existing.passwordHash)
+    ) {
+      const { hash, salt } = hashPassword(params.password);
+      updateFields.passwordHash = hash;
+      updateFields.passwordSalt = salt;
+    }
+
+    await collection<MongoUser>(db, "users").updateOne(
+      { _id: existing._id },
+      { $set: updateFields }
+    );
+    const updated = await getUserById(existing._id.toHexString());
+    if (!updated) throw new Error("Failed to load promoted superadmin user.");
+    return updated;
+  }
+
+  if (!params.password || params.password.length < 8) {
+    throw new Error(
+      "Cannot create a new superadmin user without a password of at least 8 characters."
+    );
+  }
+
+  return createPasswordUser({
+    name: params.name?.trim() || "Nexcore Superadmin",
+    email: normalized,
+    password: params.password,
+    role: "superadmin",
+    membershipStatus: "active",
+    organizationId: null,
+  });
 }

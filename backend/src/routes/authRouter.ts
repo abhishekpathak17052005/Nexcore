@@ -507,6 +507,7 @@ export const organizationsRouter = router({
   update: adminProcedure
     .input(
       z.object({
+        organizationId: z.string().optional(),
         name: z
           .string()
           .trim()
@@ -516,14 +517,21 @@ export const organizationsRouter = router({
       })
     )
     .mutation(({ ctx, input }) => {
-      if (!ctx.user.organizationId) {
+      const targetOrgId =
+        ctx.user.role === "superadmin"
+          ? (input.organizationId ?? ctx.user.organizationId)
+          : ctx.user.organizationId;
+      if (!targetOrgId) {
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message: "You are not assigned to an organization.",
+          message:
+            ctx.user.role === "superadmin"
+              ? "Select or specify an organization before updating its details."
+              : "You are not assigned to an organization.",
         });
       }
       return updateOrganization({
-        organizationId: ctx.user.organizationId,
+        organizationId: targetOrgId,
         name: input.name,
         description: input.description,
       });
@@ -595,13 +603,13 @@ export const joinRequestsRouter = router({
         .optional()
     )
     .query(({ ctx, input }) => {
-      if (!ctx.user.organizationId) {
+      if (!ctx.user.organizationId && ctx.user.role !== "superadmin") {
         throw new TRPCError({
           code: "FORBIDDEN",
           message: "Only organization administrators can view join requests.",
         });
       }
-      return listJoinRequests(ctx.user.organizationId, input?.status);
+      return listJoinRequests(ctx.user.organizationId ?? null, input?.status);
     }),
   approve: adminProcedure
     .input(
@@ -612,7 +620,7 @@ export const joinRequestsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      if (!ctx.user.organizationId) {
+      if (!ctx.user.organizationId && ctx.user.role !== "superadmin") {
         throw new TRPCError({
           code: "FORBIDDEN",
           message:
@@ -644,7 +652,7 @@ export const joinRequestsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      if (!ctx.user.organizationId) {
+      if (!ctx.user.organizationId && ctx.user.role !== "superadmin") {
         throw new TRPCError({
           code: "FORBIDDEN",
           message: "Only organization administrators can reject join requests.",
@@ -752,6 +760,12 @@ export const usersRouter = router({
       const target = await getUserById(input.userId);
       if (!target)
         throw new TRPCError({ code: "NOT_FOUND", message: "User not found." });
+      if (target.role === "superadmin" && ctx.user.role !== "superadmin") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Organization administrators cannot modify a superadmin.",
+        });
+      }
       if (
         ctx.user.organizationId &&
         target.organizationId &&
@@ -776,6 +790,12 @@ export const usersRouter = router({
       const target = await getUserById(input.userId);
       if (!target)
         throw new TRPCError({ code: "NOT_FOUND", message: "User not found." });
+      if (target.role === "superadmin" && ctx.user.role !== "superadmin") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Organization administrators cannot disable a superadmin.",
+        });
+      }
       if (
         ctx.user.organizationId &&
         target.organizationId &&

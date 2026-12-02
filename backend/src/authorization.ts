@@ -2,7 +2,13 @@ import { TRPCError } from "@trpc/server";
 import type { User } from "./types";
 import { objectId, type BillingClassification } from "./mongo";
 
-export type Role = "admin" | "manager" | "finance" | "consultant" | "user";
+export type Role =
+  | "superadmin"
+  | "admin"
+  | "manager"
+  | "finance"
+  | "consultant"
+  | "user";
 export type Permission =
   | "consultants.read"
   | "consultants.manage"
@@ -17,9 +23,27 @@ export type Permission =
   | "billing.approve"
   | "metrics.utilization"
   | "metrics.financial"
-  | "users.manage";
+  | "users.manage"
+  | "platform.manage";
 
 const rolePermissions: Record<Role, readonly Permission[]> = {
+  superadmin: [
+    "consultants.read",
+    "consultants.manage",
+    "clients.read",
+    "clients.manage",
+    "projects.read",
+    "projects.manage",
+    "time.read",
+    "time.write",
+    "time.submit",
+    "expenses.approve",
+    "billing.approve",
+    "metrics.utilization",
+    "metrics.financial",
+    "users.manage",
+    "platform.manage",
+  ],
   admin: [
     "consultants.read",
     "consultants.manage",
@@ -92,7 +116,7 @@ export function assertActiveOrganizationMember(user: User) {
       message: "Your organization membership request was rejected.",
     });
   }
-  if (user.membershipStatus === "unassigned") {
+  if (user.membershipStatus === "unassigned" && user.role !== "superadmin") {
     throw new TRPCError({
       code: "FORBIDDEN",
       message:
@@ -116,6 +140,9 @@ export function assertOrganizationScope(
   resourceOrgId: string | null | undefined
 ) {
   assertActiveOrganizationMember(user);
+  if (user.role === "superadmin" && !user.organizationId) {
+    return;
+  }
   if (
     resourceOrgId &&
     user.organizationId &&
@@ -129,6 +156,9 @@ export function assertOrganizationScope(
 }
 
 export function orgFilter(user: User) {
+  if (user.role === "superadmin" && !user.organizationId) {
+    return {};
+  }
   return {
     organizationId: user.organizationId ? objectId(user.organizationId) : null,
   };
@@ -140,6 +170,7 @@ export function assertRecordScope(
 ) {
   assertActiveOrganizationMember(user);
   if (
+    user.role === "superadmin" ||
     user.role === "admin" ||
     user.role === "manager" ||
     user.role === "finance"
@@ -193,6 +224,7 @@ export function assertTimeEntryApprovalScope(
 
 export function isSupportedRole(value: unknown): value is Role {
   return (
+    value === "superadmin" ||
     value === "admin" ||
     value === "manager" ||
     value === "finance" ||

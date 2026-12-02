@@ -1843,14 +1843,14 @@ export async function getOrganizationAttendanceBillableSummary(
   input: { from: string; to: string },
   actor: User
 ) {
-  if (!actor.organizationId) {
+  if (!actor.organizationId && actor.role !== "superadmin") {
     throw new TRPCError({
       code: "FORBIDDEN",
       message:
         "Organization membership is required to view consultant attendance.",
     });
   }
-  const users = (await listUsers(actor.organizationId))
+  const users = (await listUsers(actor.organizationId ?? undefined))
     .filter(
       account =>
         account.role === "consultant" &&

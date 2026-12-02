@@ -1,4 +1,5 @@
 import type { CreateExpressContextOptions } from "@trpc/server/adapters/express";
+import { ObjectId } from "mongodb";
 import type { User } from "../types";
 import { session } from "./session";
 
@@ -15,6 +16,14 @@ export async function createContext(
 
   try {
     user = await session.authenticateRequest(opts.req);
+    if (user?.role === "superadmin") {
+      const scopedOrgHeader = opts.req.headers["x-nexcore-org-id"];
+      const scopedOrgId =
+        typeof scopedOrgHeader === "string" ? scopedOrgHeader.trim() : "";
+      if (scopedOrgId && ObjectId.isValid(scopedOrgId)) {
+        user = { ...user, organizationId: scopedOrgId };
+      }
+    }
   } catch {
     user = null;
   }

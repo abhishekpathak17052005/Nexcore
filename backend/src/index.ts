@@ -5,6 +5,7 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { appRouter } from "./routers";
 import { createContext } from "./core/context";
 import { checkMongoHealth } from "./mongo";
+import { ensureConfiguredSuperadmin } from "./seedSuperadmin";
 import {
   getKeepAliveStatus,
   startKeepAliveScheduler,
@@ -69,7 +70,7 @@ async function start() {
     );
     res.setHeader(
       "Access-Control-Allow-Headers",
-      "Origin, X-Requested-With, Content-Type, Accept, Authorization"
+      "Origin, X-Requested-With, Content-Type, Accept, Authorization, x-nexcore-org-id"
     );
     if (req.method === "OPTIONS") {
       res.sendStatus(204);
@@ -179,6 +180,9 @@ async function start() {
       console.log(
         `[Nexcore] Database connected: ${mongoHealth.database} (${mongoHealth.topology}, transactions: ${mongoHealth.transactionsSupported ? "supported" : "standalone fallback"})`
       );
+      ensureConfiguredSuperadmin().catch(err => {
+        console.warn("[Nexcore] Superadmin startup provisioning failed:", err);
+      });
       if (
         isProduction &&
         !mongoHealth.transactionsSupported &&
