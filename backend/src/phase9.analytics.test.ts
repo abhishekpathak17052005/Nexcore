@@ -25,13 +25,13 @@ const TEST_ADMIN: User = {
   lastSignedIn: new Date(),
 };
 
-const TEST_MANAGER: User = {
+const TEST_FINANCE: User = {
   id: "507f1f77bcf86cd799439012",
-  openId: "manager-audit-sub",
-  name: "Audit Manager",
-  email: "manager.audit@example.com",
+  openId: "finance-audit-sub",
+  name: "Audit Finance",
+  email: "finance.audit@example.com",
   loginMethod: "password",
-  role: "manager",
+  role: "finance",
   consultantId: null,
   createdAt: new Date(),
   updatedAt: new Date(),
@@ -133,7 +133,7 @@ describe("Timesheet Calculations & Approval Workflows", () => {
   describe("Task 4: End-to-End Time Entry Approval Lifecycle in MongoDB", () => {
     it("executes complete lifecycle: Draft -> Submitted -> Approved -> Rejected -> Draft with audit history", async () => {
       const adminCaller = createCaller(TEST_ADMIN);
-      const managerCaller = createCaller(TEST_MANAGER);
+      const financeCaller = createCaller(TEST_FINANCE);
 
       // 1. Create consultant, client, project
       const c = await adminCaller.consultants.create({
@@ -181,8 +181,8 @@ describe("Timesheet Calculations & Approval Workflows", () => {
       expect(submitted.status).toBe("Submitted");
       expect(submitted.submittedAt).not.toBeNull();
 
-      // 4. Approve entry (Manager approves, avoiding self-approval because creator is Admin)
-      const approved = await managerCaller.timeEntries.approve({ id: entry.id });
+      // 4. Approve billable entry as Finance, avoiding self-approval because creator is Admin
+      const approved = await financeCaller.timeEntries.approve({ id: entry.id });
       expect(approved.status).toBe("Approved");
       expect(approved.reviewedAt).not.toBeNull();
 

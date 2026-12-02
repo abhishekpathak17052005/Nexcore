@@ -28,6 +28,7 @@ describe("ERP Workflows: Weekly Grid, Budget Caps, Alerts, Invoicing, Expenses &
   let adminCaller: ReturnType<typeof appRouter.createCaller>;
   let consultantCaller: ReturnType<typeof appRouter.createCaller>;
   let supervisorCaller: ReturnType<typeof appRouter.createCaller>;
+  let financeCaller: ReturnType<typeof appRouter.createCaller>;
 
   let testClient: any;
   let testProject: any;
@@ -35,6 +36,7 @@ describe("ERP Workflows: Weekly Grid, Budget Caps, Alerts, Invoicing, Expenses &
   let adminUser: User;
   let consultantUser: User;
   let supervisorUser: User;
+  let financeUser: User;
 
   beforeAll(async () => {
     const db = await requireMongoDb();
@@ -44,6 +46,7 @@ describe("ERP Workflows: Weekly Grid, Budget Caps, Alerts, Invoicing, Expenses &
     adminUser = createTestUser("admin");
     consultantUser = createTestUser("consultant", { consultantId: testConsultantId });
     supervisorUser = createTestUser("manager");
+    financeUser = createTestUser("finance");
 
     await collection<MongoOrganization>(db, "organizations").insertOne({
       _id: orgOid,
@@ -54,10 +57,11 @@ describe("ERP Workflows: Weekly Grid, Budget Caps, Alerts, Invoicing, Expenses &
       updatedAt: new Date(),
     });
 
-    const dummyReqRes = { req: { headers: {}, socket: { remoteAddress: "127.0.0.1" } } as any, res: { cookie: () => {}, clearCookie: () => {} } as any };
+    const dummyReqRes = { req: { headers: {}, socket: { remoteAddress: "127.0.0.1" } } as any, res: { cookie: () => { }, clearCookie: () => { } } as any };
     adminCaller = appRouter.createCaller({ ...dummyReqRes, user: adminUser });
     consultantCaller = appRouter.createCaller({ ...dummyReqRes, user: consultantUser });
     supervisorCaller = appRouter.createCaller({ ...dummyReqRes, user: supervisorUser });
+    financeCaller = appRouter.createCaller({ ...dummyReqRes, user: financeUser });
 
     // Seed consultant document
     await collection<ConsultantDocument>(db, "consultants").insertOne({
@@ -99,7 +103,7 @@ describe("ERP Workflows: Weekly Grid, Budget Caps, Alerts, Invoicing, Expenses &
   });
 
   // 1. Weekly Grid Timesheet Save & Submit
-  it("Weekly Grid: batch upserts draft hours and submits for approval", async () => {
+  it("Weekly Grid: blocks consultant-entered hours while managers can save and submit", async () => {
     const weeklyInput = {
       consultantId: testConsultantId,
       weekStartDate: "2026-11-23",
@@ -125,7 +129,8 @@ describe("ERP Workflows: Weekly Grid, Budget Caps, Alerts, Invoicing, Expenses &
       submitAll: true,
     };
 
-    const result = await consultantCaller.timeEntries.saveWeekly(weeklyInput);
+    await expect(consultantCaller.timeEntries.saveWeekly(weeklyInput)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const result = await supervisorCaller.timeEntries.saveWeekly(weeklyInput);
     expect(result.savedCount).toBe(2);
     expect(result.submittedCount).toBe(2);
 
@@ -137,10 +142,10 @@ describe("ERP Workflows: Weekly Grid, Budget Caps, Alerts, Invoicing, Expenses &
 
   // 2. Project Budget Governance & Burn Summaries
   it("Project Budget Caps: computes live burn percentages and status alerts", async () => {
-    // Approve the 14 hours of work using supervisor
+    // Approve the 14 hours of work using an administrator distinct from the creator.
     const list = await supervisorCaller.timeEntries.list({ projectId: testProject.id, status: "Submitted", page: 1, pageSize: 10 });
     for (const item of list.items) {
-      await supervisorCaller.timeEntries.approve({ id: item.id });
+      await adminCaller.timeEntries.approve({ id: item.id });
     }
 
     const summaries = await adminCaller.projects.budgetSummaries();
@@ -189,8 +194,8 @@ describe("ERP Workflows: Weekly Grid, Budget Caps, Alerts, Invoicing, Expenses &
     expect(metrics).toHaveProperty("counts");
   });
 
-  // 5. Expense Tracking & Anti-Self-Approval
-  it("Expenses: records project disbursement, enforces anti-self-approval, and supports manager review", async () => {
+  // 5. Expense Tracking & Finance/Manager Review (Admin Denied)
+  it("Expenses: records project disbursement, blocks self and admin approval, and supports finance review", async () => {
     const expense = await consultantCaller.expenses.create({
       clientId: testClient.id,
       projectId: testProject.id,
@@ -210,16 +215,17 @@ describe("ERP Workflows: Weekly Grid, Budget Caps, Alerts, Invoicing, Expenses &
     const submitted = await consultantCaller.expenses.submit({ id: expense.id });
     expect(submitted.status).toBe("Submitted");
 
-    // Consultant attempts to self-approve -> MUST FAIL!
+    // Consultant and Admin cannot approve consultant expenses -> MUST FAIL!
     await expect(consultantCaller.expenses.approve({ id: expense.id })).rejects.toThrow();
+    await expect(adminCaller.expenses.approve({ id: expense.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
 
-    // Supervisor approves expense -> SUCCEEDS!
-    const approved = await supervisorCaller.expenses.approve({ id: expense.id });
+    // Finance approves expense -> SUCCEEDS!
+    const approved = await financeCaller.expenses.approve({ id: expense.id });
     expect(approved.status).toBe("Approved");
-    expect(approved.reviewedBy).toBe(supervisorUser.id);
+    expect(approved.reviewedBy).toBe(financeUser.id);
 
     // Metrics check
-    const expMetrics = await adminCaller.expenses.metrics();
+    const expMetrics = await financeCaller.expenses.metrics();
     expect(expMetrics.approvedTotal).toBeGreaterThanOrEqual(450.75);
     expect(expMetrics.reimbursableTotal).toBeGreaterThanOrEqual(450.75);
   });
@@ -310,6 +316,12 @@ describe("ERP Workflows: Weekly Grid, Budget Caps, Alerts, Invoicing, Expenses &
       expect(consultantRow?.consultantId).toBe(testConsultantId);
       expect(consultantRow?.todayMinutes).toBeGreaterThanOrEqual(119);
 
+      const financeSummary = await financeCaller.attendance.organizationBillableSummary({ from: yesterday, to: yesterday });
+      expect(financeSummary).toContainEqual(expect.objectContaining({
+        consultantId: testConsultantId,
+        totalBillableMinutes: expect.any(Number),
+      }));
+      await expect(supervisorCaller.attendance.organizationBillableSummary({ from: yesterday, to: yesterday })).rejects.toMatchObject({ code: "FORBIDDEN" });
       await expect(consultantCaller.attendance.organizationStatus()).rejects.toMatchObject({ code: "FORBIDDEN" });
     } finally {
       await Promise.all([

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { consultants } from "../data/mockData";
-import { calculateConsultantUtilization, calculateEstimatedBillableRevenue, formatCurrency, validateConsultantForm } from "./calculations";
+import { calculateConsultantUtilization, calculateEstimatedBillableRevenue, formatCurrency, periodDateRange, previousPeriodDateRange, validateConsultantForm } from "./calculations";
 import { consultantFormValues, developmentConsultantDataSource } from "./dashboardService";
 
 const validNewConsultant = {
@@ -19,6 +19,18 @@ const validNewConsultant = {
 };
 
 describe("consultant business calculations", () => {
+  it("provides complete ranges for the selected reporting month", () => {
+    expect(periodDateRange("this-month", "2026-12-02")).toEqual({ from: "2026-12-01", to: "2026-12-31" });
+    expect(periodDateRange("last-month", "2026-12-02")).toEqual({ from: "2026-11-01", to: "2026-11-30" });
+  });
+
+  it("calculates the matching previous calendar period for comparisons", () => {
+    expect(previousPeriodDateRange("this-week", "2026-12-02")).toEqual({ from: "2026-11-23", to: "2026-11-29" });
+    expect(previousPeriodDateRange("this-month", "2026-03-15")).toEqual({ from: "2026-02-01", to: "2026-02-28" });
+    expect(previousPeriodDateRange("last-month", "2026-12-02")).toEqual({ from: "2026-10-01", to: "2026-10-31" });
+    expect(previousPeriodDateRange("this-quarter", "2026-12-02")).toEqual({ from: "2026-07-01", to: "2026-09-30" });
+  });
+
   it("formats USD, EUR, GBP, and INR correctly", () => {
     const formattedInr = formatCurrency(1500, false, "INR");
     expect(formattedInr).toContain("1,500");

@@ -73,6 +73,7 @@ export function WeeklyTimesheetGrid({
   onRefreshList,
 }: WeeklyTimesheetGridProps) {
   const { user, can } = useAuth();
+  const canEditTimesheets = can("time.write");
 
   // Selected week (defaults to Monday of current week)
   const [currentMonday, setCurrentMonday] = useState<Date>(() => getMonday(new Date()));
@@ -515,7 +516,7 @@ export function WeeklyTimesheetGrid({
 
         {/* Consultant Selector & Capacity Summary */}
         <div className="weekly-toolbar-right">
-          {can("consultants.manage") && consultants.length > 1 && (
+          {can("time.read") && consultants.length > 1 && (
             <label className="select-control weekly-consultant-select">
               <span className="sr-only">Select Consultant</span>
               <select
@@ -612,6 +613,7 @@ export function WeeklyTimesheetGrid({
                         placeholder="Add task or deliverable note..."
                         value={row.description}
                         onChange={(e) => handleDescriptionChange(row.rowId, e.target.value)}
+                        readOnly={!canEditTimesheets}
                         className="weekly-task-input"
                       />
                     </div>
@@ -651,6 +653,7 @@ export function WeeklyTimesheetGrid({
                             step="0.25"
                             min="0"
                             max="24"
+                            readOnly={!canEditTimesheets}
                             disabled={isApproved}
                             placeholder="0"
                             value={cell.hours === "" ? "" : cell.hours}
@@ -688,7 +691,7 @@ export function WeeklyTimesheetGrid({
 
                   {/* Row Actions */}
                   <td className="col-actions">
-                    <button
+                    {canEditTimesheets && <button
                       type="button"
                       className="weekly-row-delete-btn"
                       onClick={() => handleDeleteRow(row.rowId)}
@@ -697,7 +700,7 @@ export function WeeklyTimesheetGrid({
                       aria-label="Remove project row"
                     >
                       <Trash2 size={14} />
-                    </button>
+                    </button>}
                   </td>
                 </tr>
               );
@@ -710,16 +713,16 @@ export function WeeklyTimesheetGrid({
                     <div className="weekly-empty-icon-wrap">
                       <Calendar size={24} />
                     </div>
-                    <strong>No project rows added for this week</strong>
-                    <p>Select a client and project workstream to start logging your Monday–Sunday hours.</p>
-                    <button
+                    <strong>{canEditTimesheets ? "No project rows added for this week" : "No timesheet entries for this week"}</strong>
+                    <p>{canEditTimesheets ? "Select a client and project workstream to start logging your Monday–Sunday hours." : "Timesheet entries will appear here when they are recorded."}</p>
+                    {canEditTimesheets && <button
                       type="button"
                       className="button button-primary"
                       onClick={openAddRowBar}
                       style={{ marginTop: "6px" }}
                     >
                       <Plus size={15} /> Add Project Row
-                    </button>
+                    </button>}
                   </div>
                 </td>
               </tr>
@@ -761,7 +764,7 @@ export function WeeklyTimesheetGrid({
       </div>
 
       {/* Adding a New Project Row Bar */}
-      {addingRow ? (
+      {addingRow && canEditTimesheets ? (
         <div className="weekly-add-bar">
           <div className="weekly-add-bar-fields">
             <label className="select-control">
@@ -836,13 +839,13 @@ export function WeeklyTimesheetGrid({
       ) : (
         <div className="weekly-grid-bottom-actions">
           <div className="weekly-bottom-left">
-            <button
+            {canEditTimesheets && <button
               type="button"
               className="weekly-add-row-trigger"
               onClick={openAddRowBar}
             >
               <Plus size={15} /> Add Project Row
-            </button>
+            </button>}
 
             <div className="weekly-status-legend">
               <span><i className="legend-dot approved" /> Approved</span>
@@ -851,7 +854,7 @@ export function WeeklyTimesheetGrid({
             </div>
           </div>
 
-          <div className="weekly-save-group">
+          {canEditTimesheets && <div className="weekly-save-group">
             <button
               type="button"
               className="button button-quiet"
@@ -869,7 +872,7 @@ export function WeeklyTimesheetGrid({
             >
               <Send size={15} /> Submit Week{grandTotalHours > 0 ? ` (${formatNumber(grandTotalHours)}h)` : " for Approval"}
             </button>
-          </div>
+          </div>}
         </div>
       )}
 

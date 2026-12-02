@@ -5,6 +5,61 @@ export function utilizationFormula(billableHours: number, availableHours: number
   return availableHours > 0 ? Math.round((billableHours / availableHours) * 1000) / 10 : null;
 }
 
+export interface AttendanceBillableSession {
+  workDate: string;
+  signInAt: Date;
+  signOutAt: Date | null;
+  durationMinutes: number;
+}
+
+export function sumAttendanceMinutesInRange(
+  sessions: AttendanceBillableSession[],
+  from: Date,
+  to: Date,
+  now = new Date(),
+) {
+  const rangeStart = from.getTime();
+  const rangeEnd = Math.min(to.getTime(), now.getTime());
+  return sessions.reduce((total, session) => {
+    const sessionStart = Math.max(session.signInAt.getTime(), rangeStart);
+    const sessionEnd = Math.min(session.signOutAt?.getTime() ?? now.getTime(), rangeEnd);
+    return total + Math.max(0, Math.floor((sessionEnd - sessionStart) / 60000));
+  }, 0);
+}
+
+export function summarizeAttendanceBillableHours(sessions: AttendanceBillableSession[], now = new Date()) {
+  const minutesByDate = new Map<string, number>();
+  for (const session of sessions) {
+    const minutes = session.signOutAt
+      ? session.durationMinutes
+      : Math.max(0, Math.floor((now.getTime() - session.signInAt.getTime()) / 60000));
+    minutesByDate.set(session.workDate, (minutesByDate.get(session.workDate) ?? 0) + minutes);
+  }
+  const dailyBillableMinutes = Array.from(minutesByDate, ([workDate, minutes]) => ({ workDate, minutes }));
+  return {
+    totalBillableMinutes: dailyBillableMinutes.reduce((total, day) => total + day.minutes, 0),
+    dailyBillableMinutes,
+  };
+}
+
+export function summarizeAttendanceBillableHoursByUser(
+  users: Array<{ userId: string; consultantId: string }>,
+  sessions: Array<AttendanceBillableSession & { userId: string }>,
+  now = new Date(),
+) {
+  const sessionsByUser = new Map<string, Array<AttendanceBillableSession & { userId: string }>>();
+  for (const session of sessions) {
+    const userSessions = sessionsByUser.get(session.userId) ?? [];
+    userSessions.push(session);
+    sessionsByUser.set(session.userId, userSessions);
+  }
+
+  return users.map(({ userId, consultantId }) => ({
+    consultantId,
+    ...summarizeAttendanceBillableHours(sessionsByUser.get(userId) ?? [], now),
+  }));
+}
+
 /**
  * Computes deterministic ISO date range (YYYY-MM-DD) for standard reporting periods.
  * Supports reference date injection for reproducible auditing and deterministic testing.

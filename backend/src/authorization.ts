@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import type { User } from "./types";
-import { objectId } from "./mongo";
+import { objectId, type BillingClassification } from "./mongo";
 
 export type Role = "admin" | "manager" | "finance" | "consultant" | "user";
 export type Permission =
@@ -13,7 +13,8 @@ export type Permission =
   | "time.read"
   | "time.write"
   | "time.submit"
-  | "time.approve"
+  | "expenses.approve"
+  | "billing.approve"
   | "metrics.utilization"
   | "metrics.financial"
   | "users.manage";
@@ -21,17 +22,17 @@ export type Permission =
 const rolePermissions: Record<Role, readonly Permission[]> = {
   admin: [
     "consultants.read", "consultants.manage", "clients.read", "clients.manage", "projects.read", "projects.manage",
-    "time.read", "time.write", "time.submit", "time.approve", "metrics.utilization", "metrics.financial", "users.manage",
+    "time.read", "time.write", "time.submit", "billing.approve", "metrics.utilization", "metrics.financial", "users.manage",
   ],
   manager: [
     "consultants.read", "consultants.manage", "clients.read", "clients.manage", "projects.read", "projects.manage",
-    "time.read", "time.write", "time.submit", "time.approve", "metrics.utilization",
+    "time.read", "time.write", "time.submit", "expenses.approve", "metrics.utilization",
   ],
   finance: [
     "consultants.read", "clients.read", "clients.manage", "projects.read", "projects.manage", "time.read",
-    "metrics.utilization", "metrics.financial",
+    "expenses.approve", "billing.approve", "metrics.utilization", "metrics.financial",
   ],
-  consultant: ["consultants.read", "time.read", "time.write", "time.submit", "metrics.utilization"],
+  consultant: ["consultants.read", "time.read", "metrics.utilization"],
   user: [],
 };
 
@@ -100,6 +101,15 @@ export function assertRecordScope(user: User, consultantId: string | undefined) 
 export function assertNotSelfApproval(user: User, createdBy: string) {
   if (user.id === createdBy) {
     throw new TRPCError({ code: "FORBIDDEN", message: "You cannot approve or reject your own time entry." });
+  }
+}
+
+export function assertTimeEntryApprovalScope(user: User, billingClassification: BillingClassification) {
+  if (!hasPermission(user.role, "billing.approve")) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Only Finance or Admin can approve billable time entries." });
+  }
+  if (user.role === "finance" && billingClassification !== "Billable") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Finance can approve billable time entries only." });
   }
 }
 

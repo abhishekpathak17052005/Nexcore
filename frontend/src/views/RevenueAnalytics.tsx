@@ -24,11 +24,11 @@ export default function RevenueAnalytics({
   projects,
   timeEntries,
 }: RevenueAnalyticsProps) {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode | "All">("All");
   const [query, setQuery] = useState("");
 
-  const hasFinancialPermission = user?.role === "admin" || user?.role === "finance";
+  const hasFinancialPermission = can("metrics.financial");
 
   // Filter entries to current reporting period
   const dateRange = periodDateRange(period);

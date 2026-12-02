@@ -245,8 +245,8 @@ export async function submitExpense(expenseId: string, actor: User) {
 }
 
 export async function approveExpense(expenseId: string, actor: User) {
-  if (!hasPermission(actor.role, "time.approve")) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "You lack permission to approve expenses." });
+  if (!hasPermission(actor.role, "expenses.approve")) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Only Finance or Manager roles can approve consultant expenses." });
   }
 
   const db = await requireMongoDb();
@@ -278,8 +278,8 @@ export async function approveExpense(expenseId: string, actor: User) {
 }
 
 export async function rejectExpense(expenseId: string, reason: string, actor: User) {
-  if (!hasPermission(actor.role, "time.approve")) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "You lack permission to reject expenses." });
+  if (!hasPermission(actor.role, "expenses.approve")) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Only Finance or Manager roles can reject consultant expenses." });
   }
 
   if (!reason.trim()) {

@@ -170,11 +170,11 @@ const PAGES_DATA: Record<string, PageContent> = {
     category: "services",
     title: "Time Tracking & Strict Audit",
     eyebrow: "Workflow & Compliance",
-    tagline: "Complete draft-to-approval timesheet lifecycle preventing manager self-approval and duplicate entries with full revision history.",
+    tagline: "Audited timesheet lifecycle with billable approvals restricted to Finance and Admin, plus duplicate-entry protection.",
     imageUrl: "https://images.unsplash.com/photo-1551836022-d5d88e9218df?auto=format&fit=crop&w=1200&q=80",
     imageAlt: "Professional consultant reviewing project timesheet and audit reports",
     badge: "Strict Audit Trail",
-    overview: "Designed for practices where financial accountability is paramount. Consultants draft hours, managers review and approve with independent verification, and rejection reasons are permanently audited to maintain transparency.",
+    overview: "Consultants draft and submit hours. Finance and Admin review billable time, while Admin can also review non-billable time. Rejection reasons and every transition are recorded in the audit history.",
     keyMetrics: [
       { label: "Self-Approval", value: "0 Allowed", detail: "Strict anti-self-approval rule" },
       { label: "Duplicate Defense", value: "100%", detail: "Date, consultant & project checks" },
@@ -183,7 +183,7 @@ const PAGES_DATA: Record<string, PageContent> = {
     features: [
       {
         title: "Anti-Self-Approval Defense",
-        description: "Managers and administrators who log their own consulting hours cannot approve their own entries; peers or superiors must verify.",
+        description: "Finance and administrators cannot approve their own entries; another authorized Finance or Admin user must review them.",
         icon: UserCheck,
       },
       {

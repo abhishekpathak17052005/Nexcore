@@ -48,6 +48,13 @@ const billingClassification = z.enum(["Billable", "Non-billable"]);
 const timeEntryStatus = z.enum(["Draft", "Submitted", "Approved", "Rejected"]);
 const userRole = z.enum(["admin", "manager", "finance", "consultant", "user"]);
 const userStatus = z.enum(["active", "disabled"]);
+const attendanceDateRange = z.object({
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+}).refine(({ from, to }) => from <= to, {
+  message: "Start date must be on or before end date.",
+  path: ["to"],
+});
 
 const expenseCategory = z.enum(["Travel", "Meals", "Software", "Equipment", "Lodging", "Other"]);
 const expenseStatus = z.enum(["Draft", "Submitted", "Approved", "Rejected"]);
@@ -567,10 +574,10 @@ export const appRouter = router({
           });
         }
       }),
-    list: protectedProcedure
+    list: adminProcedure
       .input(z.object({ status: z.enum(["PENDING", "APPROVED", "REJECTED", "WITHDRAWN"]).optional() }).optional())
       .query(async ({ ctx, input }) => {
-        if (ctx.user.role !== "admin" || !ctx.user.organizationId) {
+        if (!ctx.user.organizationId) {
           throw new TRPCError({
             code: "FORBIDDEN",
             message: "Only organization administrators can view join requests.",
@@ -578,7 +585,7 @@ export const appRouter = router({
         }
         return listJoinRequests(ctx.user.organizationId, input?.status);
       }),
-    approve: protectedProcedure
+    approve: adminProcedure
       .input(
         z.object({
           requestId: z.string().min(1),
@@ -587,7 +594,7 @@ export const appRouter = router({
         }),
       )
       .mutation(async ({ ctx, input }) => {
-        if (ctx.user.role !== "admin" || !ctx.user.organizationId) {
+        if (!ctx.user.organizationId) {
           throw new TRPCError({
             code: "FORBIDDEN",
             message: "Only organization administrators can approve join requests.",
@@ -607,7 +614,7 @@ export const appRouter = router({
           });
         }
       }),
-    reject: protectedProcedure
+    reject: adminProcedure
       .input(
         z.object({
           requestId: z.string().min(1),
@@ -615,7 +622,7 @@ export const appRouter = router({
         }),
       )
       .mutation(async ({ ctx, input }) => {
-        if (ctx.user.role !== "admin" || !ctx.user.organizationId) {
+        if (!ctx.user.organizationId) {
           throw new TRPCError({
             code: "FORBIDDEN",
             message: "Only organization administrators can reject join requests.",
@@ -716,13 +723,19 @@ export const appRouter = router({
       }),
   }),
   attendance: router({
-    status: protectedProcedure.query(({ ctx }) => erp.getAttendanceStatus(ctx.user)),
+    status: permissionProcedure("time.read").query(({ ctx }) => erp.getAttendanceStatus(ctx.user)),
+    billableSummary: permissionProcedure("time.read")
+      .input(attendanceDateRange)
+      .query(({ ctx, input }) => erp.getAttendanceBillableSummary(input, ctx.user)),
+    organizationBillableSummary: permissionProcedure("metrics.financial")
+      .input(attendanceDateRange)
+      .query(({ ctx, input }) => erp.getOrganizationAttendanceBillableSummary(input, ctx.user)),
     organizationStatus: adminProcedure.query(({ ctx }) => erp.listOrganizationAttendance(ctx.user)),
-    signIn: protectedProcedure.mutation(({ ctx }) => erp.signInAttendance(ctx.user)),
-    signOut: protectedProcedure.mutation(({ ctx }) => erp.signOutAttendance(ctx.user)),
+    signIn: permissionProcedure("time.read").mutation(({ ctx }) => erp.signInAttendance(ctx.user)),
+    signOut: permissionProcedure("time.read").mutation(({ ctx }) => erp.signOutAttendance(ctx.user)),
   }),
   presence: router({
-    heartbeat: protectedProcedure.mutation(({ ctx }) => erp.recordUserPresence(ctx.user)),
+    heartbeat: permissionProcedure("time.read").mutation(({ ctx }) => erp.recordUserPresence(ctx.user)),
   }),
   consultants: router({
     list: permissionProcedure("consultants.read").query(({ ctx }) => erp.listConsultants(ctx.user)),
@@ -750,9 +763,9 @@ export const appRouter = router({
     create: permissionProcedure("time.write").input(timeEntryInput).mutation(({ ctx, input }) => erp.createTimeEntry(input, ctx.user)),
     update: permissionProcedure("time.write").input(z.object({ id: z.string().min(1), data: timeEntryInput })).mutation(({ ctx, input }) => erp.updateTimeEntry(input.id, input.data, ctx.user)),
     submit: permissionProcedure("time.submit").input(z.object({ id: z.string().min(1) })).mutation(({ ctx, input }) => erp.transitionTimeEntry(input.id, "Submitted", ctx.user)),
-    approve: permissionProcedure("time.approve").input(z.object({ id: z.string().min(1) })).mutation(({ ctx, input }) => erp.transitionTimeEntry(input.id, "Approved", ctx.user)),
-    reject: permissionProcedure("time.approve").input(z.object({ id: z.string().min(1), reason: z.string().trim().min(1).max(2000) })).mutation(({ ctx, input }) => erp.transitionTimeEntry(input.id, "Rejected", ctx.user, input.reason)),
-    returnToDraft: permissionProcedure("time.approve").input(z.object({ id: z.string().min(1) })).mutation(({ ctx, input }) => erp.transitionTimeEntry(input.id, "Draft", ctx.user)),
+    approve: permissionProcedure("billing.approve").input(z.object({ id: z.string().min(1) })).mutation(({ ctx, input }) => erp.transitionTimeEntry(input.id, "Approved", ctx.user)),
+    reject: permissionProcedure("billing.approve").input(z.object({ id: z.string().min(1), reason: z.string().trim().min(1).max(2000) })).mutation(({ ctx, input }) => erp.transitionTimeEntry(input.id, "Rejected", ctx.user, input.reason)),
+    returnToDraft: permissionProcedure("billing.approve").input(z.object({ id: z.string().min(1) })).mutation(({ ctx, input }) => erp.transitionTimeEntry(input.id, "Draft", ctx.user)),
     approvalHistory: permissionProcedure("time.read").input(z.object({ id: z.string().min(1) })).query(({ ctx, input }) => erp.listApprovalHistory(input.id, ctx.user)),
     saveWeekly: permissionProcedure("time.write")
       .input(
@@ -870,10 +883,10 @@ export const appRouter = router({
     submit: permissionProcedure("time.read")
       .input(z.object({ id: z.string().min(1) }))
       .mutation(({ ctx, input }) => expenseDb.submitExpense(input.id, ctx.user)),
-    approve: permissionProcedure("time.approve")
+    approve: permissionProcedure("expenses.approve")
       .input(z.object({ id: z.string().min(1) }))
       .mutation(({ ctx, input }) => expenseDb.approveExpense(input.id, ctx.user)),
-    reject: permissionProcedure("time.approve")
+    reject: permissionProcedure("expenses.approve")
       .input(z.object({ id: z.string().min(1), reason: z.string().min(1) }))
       .mutation(({ ctx, input }) => expenseDb.rejectExpense(input.id, input.reason, ctx.user)),
     delete: permissionProcedure("time.read")

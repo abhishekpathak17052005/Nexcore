@@ -94,12 +94,12 @@ export default function Settings({ period, onPeriodChange, consultants }: Settin
   const permissions = user?.role === "admin"
     ? ["consultants.read", "consultants.manage", "clients.read", "clients.manage", "projects.read", "projects.manage", "time.read", "time.write", "time.submit", "time.approve", "metrics.utilization", "metrics.financial", "users.manage"]
     : user?.role === "manager"
-    ? ["consultants.read", "consultants.manage", "clients.read", "clients.manage", "projects.read", "projects.manage", "time.read", "time.write", "time.submit", "time.approve", "metrics.utilization"]
-    : user?.role === "finance"
-    ? ["consultants.read", "clients.read", "clients.manage", "projects.read", "projects.manage", "time.read", "metrics.utilization", "metrics.financial"]
-    : user?.role === "consultant"
-    ? ["consultants.read", "time.read", "time.write", "time.submit", "metrics.utilization"]
-    : [];
+      ? ["consultants.read", "consultants.manage", "clients.read", "clients.manage", "projects.read", "projects.manage", "time.read", "time.write", "time.submit", "time.approve", "metrics.utilization"]
+      : user?.role === "finance"
+        ? ["consultants.read", "clients.read", "clients.manage", "projects.read", "projects.manage", "time.read", "metrics.utilization", "metrics.financial"]
+        : user?.role === "consultant"
+          ? ["consultants.read", "time.read", "time.write", "time.submit", "metrics.utilization"]
+          : [];
 
   const handleSavePreferences = (e: React.FormEvent) => {
     e.preventDefault();
@@ -637,14 +637,14 @@ export default function Settings({ period, onPeriodChange, consultants }: Settin
                                   req.status === "APPROVED"
                                     ? "rgba(16, 185, 129, 0.15)"
                                     : req.status === "REJECTED"
-                                    ? "rgba(244, 63, 94, 0.15)"
-                                    : "#F1F5F9",
+                                      ? "rgba(244, 63, 94, 0.15)"
+                                      : "#F1F5F9",
                                 color:
                                   req.status === "APPROVED"
                                     ? "#059669"
                                     : req.status === "REJECTED"
-                                    ? "#E11D48"
-                                    : "#64748B",
+                                      ? "#E11D48"
+                                      : "#64748B",
                               }}
                             >
                               {req.status}
@@ -659,8 +659,8 @@ export default function Settings({ period, onPeriodChange, consultants }: Settin
                             {req.status === "REJECTED"
                               ? req.rejectionReason || "No explicit reason specified"
                               : req.status === "APPROVED"
-                              ? `Approved as ${req.requestedRole}`
-                              : "Withdrawn by applicant"}
+                                ? `Approved as ${req.requestedRole}`
+                                : "Withdrawn by applicant"}
                           </td>
                         </tr>
                       ))}
@@ -914,88 +914,88 @@ export default function Settings({ period, onPeriodChange, consultants }: Settin
                           {isSelf && <span style={{ marginLeft: 6, fontSize: "11px", color: "#718096" }}>(You)</span>}
                         </td>
                         <td data-label="Status"><span
-                            style={{
-                              display: "inline-flex",
-                              padding: "2px 8px",
-                              borderRadius: "4px",
-                              fontSize: "11px",
-                              fontWeight: 700,
-                              textTransform: "uppercase",
-                              background: userStatus === "active" ? "#DEF7EC" : "#FDE8E8",
-                              color: userStatus === "active" ? "#03543F" : "#9B1C1C",
-                            }}
-                          >
-                            {userStatus}
-                          </span>
+                          style={{
+                            display: "inline-flex",
+                            padding: "2px 8px",
+                            borderRadius: "4px",
+                            fontSize: "11px",
+                            fontWeight: 700,
+                            textTransform: "uppercase",
+                            background: userStatus === "active" ? "#DEF7EC" : "#FDE8E8",
+                            color: userStatus === "active" ? "#03543F" : "#9B1C1C",
+                          }}
+                        >
+                          {userStatus}
+                        </span>
                         </td>
                         <td data-label="Linked consultant">{u.consultantId ? (
-                            consultants.find((c) => c.id === u.consultantId)?.name ?? u.consultantId
-                          ) : (
-                            <span style={{ color: "#A0AEC0" }}>None</span>
-                          )}
+                          consultants.find((c) => c.id === u.consultantId)?.name ?? u.consultantId
+                        ) : (
+                          <span style={{ color: "#A0AEC0" }}>None</span>
+                        )}
                         </td>
                         <td data-label="Action">{isSelf ? (
-                            <span style={{ fontSize: "12px", color: "#A0AEC0" }}>Role locked (Anti-lockout)</span>
-                          ) : isEditing ? (
-                            <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                          <span style={{ fontSize: "12px", color: "#A0AEC0" }}>Role locked (Anti-lockout)</span>
+                        ) : isEditing ? (
+                          <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                            <select
+                              style={{ padding: "4px 8px", fontSize: "12px", borderRadius: 4, border: "1px solid #CBD5E0" }}
+                              value={selectedNewRole}
+                              onChange={(e) => setSelectedNewRole(e.target.value as UserRole)}
+                            >
+                              <option value="admin">admin</option>
+                              <option value="manager">manager</option>
+                              <option value="finance">finance</option>
+                              <option value="consultant">consultant</option>
+                              <option value="user">user</option>
+                            </select>
+
+                            {selectedNewRole === "consultant" && (
                               <select
                                 style={{ padding: "4px 8px", fontSize: "12px", borderRadius: 4, border: "1px solid #CBD5E0" }}
-                                value={selectedNewRole}
-                                onChange={(e) => setSelectedNewRole(e.target.value as UserRole)}
+                                value={selectedConsultantId}
+                                onChange={(e) => setSelectedConsultantId(e.target.value)}
                               >
-                                <option value="admin">admin</option>
-                                <option value="manager">manager</option>
-                                <option value="finance">finance</option>
-                                <option value="consultant">consultant</option>
-                                <option value="user">user</option>
+                                <option value="">Select consultant...</option>
+                                {consultants.map((c) => (
+                                  <option key={c.id} value={c.id}>{c.name}</option>
+                                ))}
                               </select>
+                            )}
 
-                              {selectedNewRole === "consultant" && (
-                                <select
-                                  style={{ padding: "4px 8px", fontSize: "12px", borderRadius: 4, border: "1px solid #CBD5E0" }}
-                                  value={selectedConsultantId}
-                                  onChange={(e) => setSelectedConsultantId(e.target.value)}
-                                >
-                                  <option value="">Select consultant...</option>
-                                  {consultants.map((c) => (
-                                    <option key={c.id} value={c.id}>{c.name}</option>
-                                  ))}
-                                </select>
-                              )}
-
-                              <button className="button button-primary" style={{ padding: "4px 10px", fontSize: "12px" }} onClick={() => handleUpdateRole(u)}>
-                                Save
-                              </button>
-                              <button className="button button-quiet" style={{ padding: "4px 10px", fontSize: "12px" }} onClick={() => setActionUserId(null)}>
-                                Cancel
-                              </button>
-                            </div>
-                          ) : (
-                            <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
-                              <button
-                                className="button button-quiet"
-                                style={{ padding: "4px 10px", fontSize: "12px" }}
-                                onClick={() => {
-                                  setActionUserId(u.id);
-                                  setSelectedNewRole(u.role);
-                                  setSelectedConsultantId(u.consultantId ?? "");
-                                }}
-                              >
-                                Change Role
-                              </button>
-                              <button
-                                className="button button-quiet"
-                                style={{
-                                  padding: "4px 10px",
-                                  fontSize: "12px",
-                                  color: userStatus === "active" ? "#C53030" : "#22543D",
-                                }}
-                                onClick={() => handleToggleStatus(u)}
-                              >
-                                {userStatus === "active" ? "Disable" : "Enable"}
-                              </button>
-                            </div>
-                          )}
+                            <button className="button button-primary" style={{ padding: "4px 10px", fontSize: "12px" }} onClick={() => handleUpdateRole(u)}>
+                              Save
+                            </button>
+                            <button className="button button-quiet" style={{ padding: "4px 10px", fontSize: "12px" }} onClick={() => setActionUserId(null)}>
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                            <button
+                              className="button button-quiet"
+                              style={{ padding: "4px 10px", fontSize: "12px" }}
+                              onClick={() => {
+                                setActionUserId(u.id);
+                                setSelectedNewRole(u.role);
+                                setSelectedConsultantId(u.consultantId ?? "");
+                              }}
+                            >
+                              Change Role
+                            </button>
+                            <button
+                              className="button button-quiet"
+                              style={{
+                                padding: "4px 10px",
+                                fontSize: "12px",
+                                color: userStatus === "active" ? "#C53030" : "#22543D",
+                              }}
+                              onClick={() => handleToggleStatus(u)}
+                            >
+                              {userStatus === "active" ? "Disable" : "Enable"}
+                            </button>
+                          </div>
+                        )}
                         </td>
                       </tr>
                     );

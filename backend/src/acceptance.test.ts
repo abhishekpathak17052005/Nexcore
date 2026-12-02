@@ -438,12 +438,13 @@ describe("Phase C: Complete Authorization Security Tests", () => {
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
-  it("Finance role cannot approve or reject time entries or mutate consultants", async () => {
+  it("Managers cannot approve billable time, and Finance cannot mutate consultants", async () => {
     const finance = createCaller(TEST_FINANCE);
+    const manager = createCaller(TEST_MANAGER);
     const dummyId = "507f1f77bcf86cd799439020";
 
-    await expect(finance.timeEntries.approve({ id: dummyId })).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(finance.timeEntries.reject({ id: dummyId, reason: "Unauthorized" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(manager.timeEntries.approve({ id: dummyId })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(manager.timeEntries.reject({ id: dummyId, reason: "Unauthorized" })).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(
       finance.consultants.create({
         employeeCode: "F-FAIL",

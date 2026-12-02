@@ -19,7 +19,7 @@ const primaryNav: NavEntry[] = [
   { label: "Overview", href: "/", icon: LayoutDashboard },
   { label: "Consultants", href: "/consultants", icon: UsersRound, permission: "consultants.read", disallowRoles: ["consultant"] },
   { label: "Timesheets", href: "/time-tracking", icon: Timer, permission: "time.read" },
-  { label: "Approvals", href: "/approvals", icon: CalendarClock, permission: "time.approve" },
+  { label: "Approvals", href: "/approvals", icon: CalendarClock, permission: "billing.approve" },
   { label: "Utilization", href: "/utilization", icon: Gauge, permission: "metrics.utilization" },
   { label: "Revenue Analytics", href: "/revenue", icon: FileBarChart2, permission: "metrics.financial" },
 ];
@@ -54,6 +54,7 @@ export function AppShell({ children, period, onPeriodChange, alertCount = 0 }: A
   const [profileOpen, setProfileOpen] = useState(false);
   const [onlineUserCount, setOnlineUserCount] = useState<number | null>(null);
   const [presenceUnavailable, setPresenceUnavailable] = useState(false);
+  const canTrackPresence = can("time.read");
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -118,8 +119,9 @@ export function AppShell({ children, period, onPeriodChange, alertCount = 0 }: A
   const presenceMutation = trpc.presence.heartbeat.useMutation();
 
   useEffect(() => {
-    if (!user) {
+    if (!user || !canTrackPresence) {
       setOnlineUserCount(null);
+      setPresenceUnavailable(false);
       return;
     }
     setOnlineUserCount(null);
@@ -147,7 +149,7 @@ export function AppShell({ children, period, onPeriodChange, alertCount = 0 }: A
       mounted = false;
       window.clearInterval(interval);
     };
-  }, [user?.id]);
+  }, [user?.id, canTrackPresence]);
 
   return (
     <div className="app-shell">

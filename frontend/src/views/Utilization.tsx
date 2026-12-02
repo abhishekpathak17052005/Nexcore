@@ -3,6 +3,7 @@ import { Search, Filter, Target, Users, AlertTriangle, ArrowUpDown, ChevronDown 
 import { AppShell } from "@/components/AppShell";
 import { EmptyState, KpiCard, PanelHeader, StatusBadge } from "@/components/DashboardPrimitives";
 import { useAuth } from "@/contexts/AuthContext";
+import { trpc } from "@/lib/trpc";
 import type { Consultant, ReportingPeriod, TimeEntry } from "@/types";
 import { formatNumber, availableWorkingHours } from "@/lib/calculations";
 import { periodDateRange } from "@/lib/timeEntryService";
@@ -16,6 +17,7 @@ interface UtilizationProps {
 
 export default function Utilization({ period, onPeriodChange, consultants, timeEntries }: UtilizationProps) {
   const { user } = useAuth();
+  const isConsultantRole = user?.role === "consultant";
   const [query, setQuery] = useState("");
   const [department, setDepartment] = useState("All teams");
   const [tierFilter, setTierFilter] = useState<string>("All");
@@ -24,6 +26,11 @@ export default function Utilization({ period, onPeriodChange, consultants, timeE
 
   // Filter entries to current reporting period
   const dateRange = periodDateRange(period);
+  const attendanceQuery = trpc.attendance.billableSummary.useQuery(dateRange, {
+    enabled: isConsultantRole,
+    retry: false,
+    refetchInterval: 30000,
+  });
   const periodEntries = useMemo(() => {
     return timeEntries.filter((entry) => {
       if (dateRange.from && entry.workDate < dateRange.from) return false;
@@ -34,17 +41,17 @@ export default function Utilization({ period, onPeriodChange, consultants, timeE
 
   // Derived consultant utilization records
   const utilizationRecords = useMemo(() => {
-    const isConsultantRole = user?.role === "consultant";
     const scopedConsultants = isConsultantRole && user?.consultantId
       ? consultants.filter((c) => c.id === user.consultantId)
       : consultants;
 
     return scopedConsultants.map((c) => {
       const cEntries = periodEntries.filter((e) => e.consultantId === c.id);
-      const totalLoggedHours = cEntries.reduce((sum, e) => sum + e.hours, 0);
-      const submittedHours = cEntries.filter((e) => e.status === "Submitted").reduce((sum, e) => sum + e.hours, 0);
-      const approvedBillableHours = cEntries.filter((e) => e.status === "Approved" && e.billingClassification === "Billable").reduce((sum, e) => sum + e.hours, 0);
-      const approvedNonBillableHours = cEntries.filter((e) => e.status === "Approved" && e.billingClassification === "Non-billable").reduce((sum, e) => sum + e.hours, 0);
+      const attendanceHours = (attendanceQuery.data?.totalBillableMinutes ?? 0) / 60;
+      const totalLoggedHours = isConsultantRole ? attendanceHours : cEntries.reduce((sum, e) => sum + e.hours, 0);
+      const submittedHours = isConsultantRole ? 0 : cEntries.filter((e) => e.status === "Submitted").reduce((sum, e) => sum + e.hours, 0);
+      const approvedBillableHours = isConsultantRole ? attendanceHours : cEntries.filter((e) => e.status === "Approved" && e.billingClassification === "Billable").reduce((sum, e) => sum + e.hours, 0);
+      const approvedNonBillableHours = isConsultantRole ? 0 : cEntries.filter((e) => e.status === "Approved" && e.billingClassification === "Non-billable").reduce((sum, e) => sum + e.hours, 0);
       
       const available = availableWorkingHours(c, period, dateRange);
       const hasCapacity = available > 0;
@@ -73,7 +80,7 @@ export default function Utilization({ period, onPeriodChange, consultants, timeE
         tier,
       };
     });
-  }, [consultants, periodEntries, user, period, dateRange]);
+  }, [consultants, periodEntries, user, period, dateRange, isConsultantRole, attendanceQuery.data]);
 
   // Filter & Sort
   const departments = useMemo(() => ["All teams", ...new Set(consultants.map((c) => c.department))], [consultants]);
@@ -128,10 +135,21 @@ export default function Utilization({ period, onPeriodChange, consultants, timeE
             <p className="eyebrow">Delivery performance <span className="eyebrow-dot" /></p>
             <h1>Utilization Analytics</h1>
             <p className="page-subtitle">
-              Calculated strictly as <strong>Approved Billable Hours ÷ Available Working Hours × 100</strong>.
+              {isConsultantRole
+                ? <>Calculated from backend-tracked sign-in hours ÷ available working hours × 100.</>
+                : <>Calculated strictly as <strong>Approved Billable Hours ÷ Available Working Hours × 100</strong>.</>}
             </p>
           </div>
         </div>
+
+        {isConsultantRole && attendanceQuery.error && (
+          <div className="error-panel" role="alert">
+            Attendance-based billable hours could not be loaded.
+            <button type="button" className="button button-quiet" onClick={() => void attendanceQuery.refetch()}>
+              Retry
+            </button>
+          </div>
+        )}
 
         {/* KPI Cards */}
         <section className="kpi-grid" style={{ marginBottom: "20px" }}>
@@ -149,8 +167,8 @@ export default function Utilization({ period, onPeriodChange, consultants, timeE
           </KpiCard>
 
           <KpiCard
-            label="Approved billable hours"
-            value={`${formatNumber(summary.totalBillable)} hrs`}
+            label={isConsultantRole ? "Tracked billable hours" : "Approved billable hours"}
+            value={isConsultantRole && attendanceQuery.isLoading ? "…" : `${formatNumber(summary.totalBillable)} hrs`}
             detail={`Across ${utilizationRecords.length} consultant records`}
             icon={<Users size={17} />}
             accent="blue"
@@ -235,10 +253,10 @@ export default function Utilization({ period, onPeriodChange, consultants, timeE
                   <th>Total Logged</th>
                   <th>
                     <button onClick={() => handleSort("billableHours")} style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                      Approved Billable <ArrowUpDown size={12} />
+                      {isConsultantRole ? "Billable Hours" : "Approved Billable"} <ArrowUpDown size={12} />
                     </button>
                   </th>
-                  <th>Approved Non-Billable</th>
+                  {!isConsultantRole && <th>Approved Non-Billable</th>}
                   <th>
                     <button onClick={() => handleSort("utilization")} style={{ display: "flex", alignItems: "center", gap: 4 }}>
                       Utilization % <ArrowUpDown size={12} />
@@ -272,9 +290,11 @@ export default function Utilization({ period, onPeriodChange, consultants, timeE
                     <td className="number-cell" style={{ fontWeight: 600, color: "#2B6CB0" }}>
                       {r.approvedBillableHours}h
                     </td>
-                    <td className="number-cell" style={{ color: "#718096" }}>
-                      {r.approvedNonBillableHours}h
-                    </td>
+                    {!isConsultantRole && (
+                      <td className="number-cell" style={{ color: "#718096" }}>
+                        {r.approvedNonBillableHours}h
+                      </td>
+                    )}
                     <td>
                       {r.hasCapacity ? (
                         <div className="utilization-cell">

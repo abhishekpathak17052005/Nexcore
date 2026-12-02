@@ -87,6 +87,34 @@ export function periodDateRange(
   }
 }
 
+export function previousPeriodDateRange(
+  period: ReportingPeriod,
+  referenceDate: Date | string = new Date()
+): { from: string; to: string } {
+  const current = periodDateRange(period, referenceDate);
+  const currentStart = new Date(`${current.from}T00:00:00Z`);
+  const currentEnd = new Date(`${current.to}T00:00:00Z`);
+  const formatDate = (date: Date) =>
+    `${date.getUTCFullYear().toString().padStart(4, "0")}-${(date.getUTCMonth() + 1).toString().padStart(2, "0")}-${date.getUTCDate().toString().padStart(2, "0")}`;
+
+  if (period === "this-month" || period === "last-month" || period === "custom") {
+    const previousStart = new Date(Date.UTC(currentStart.getUTCFullYear(), currentStart.getUTCMonth() - 1, 1));
+    const previousEnd = new Date(Date.UTC(currentStart.getUTCFullYear(), currentStart.getUTCMonth(), 0));
+    return { from: formatDate(previousStart), to: formatDate(previousEnd) };
+  }
+
+  if (period === "this-quarter") {
+    const previousStart = new Date(Date.UTC(currentStart.getUTCFullYear(), currentStart.getUTCMonth() - 3, 1));
+    const previousEnd = new Date(currentStart);
+    previousEnd.setUTCDate(previousEnd.getUTCDate() - 1);
+    return { from: formatDate(previousStart), to: formatDate(previousEnd) };
+  }
+
+  currentStart.setUTCDate(currentStart.getUTCDate() - 7);
+  currentEnd.setUTCDate(currentEnd.getUTCDate() - 7);
+  return { from: formatDate(currentStart), to: formatDate(currentEnd) };
+}
+
 /**
  * Calculates the number of working business days (Monday to Friday inclusive)
  * between two ISO date strings (YYYY-MM-DD). Both start and end dates are inclusive.

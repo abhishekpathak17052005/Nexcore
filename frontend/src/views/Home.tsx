@@ -6,9 +6,9 @@ import { AppShell } from "@/components/AppShell";
 import { BackendState } from "@/components/BackendState";
 import { DataTable, EmptyState, KpiCard, PageHeader, PanelHeader, StatusBadge } from "@/components/DashboardPrimitives";
 import { useAuth } from "@/contexts/AuthContext";
-import { availableWorkingHours, formatCurrency, formatNumber, periodDateRange, utilizationFormula } from "@/lib/calculations";
+import { availableWorkingHours, formatCurrency, formatNumber, periodDateRange, periodLabel, previousPeriodDateRange, utilizationFormula } from "@/lib/calculations";
 import { trpc } from "@/lib/trpc";
-import type { Consultant, ReportingPeriod, TimeEntry } from "@/types";
+import type { Consultant, ReportingPeriod, TimeEntryDateRange } from "@/types";
 import type { BackendStatus } from "@/lib/backendService";
 
 interface HomeProps {
@@ -31,7 +31,8 @@ export default function Home({ period, onPeriodChange, consultants, backendStatu
   const canViewMetrics = can("metrics.utilization");
   const canViewFinancials = can("metrics.financial");
   const canViewRetainers = can("clients.read");
-  const isAdmin = user?.role === "admin";
+  const canReviewExpenses = can("expenses.approve");
+  const isAdmin = can("users.manage") && Boolean(user?.organizationId);
   const activeConsultants = useMemo(
     () => consultants.filter((consultant) => consultant.employmentStatus === "Active"),
     [consultants],
@@ -66,8 +67,8 @@ export default function Home({ period, onPeriodChange, consultants, backendStatu
     enabled: canViewRetainers,
     retry: false,
   });
-  const personalEntriesQuery = trpc.timeEntries.list.useQuery({ page: 1, pageSize: 100 }, {
-    enabled: user?.role === "consultant",
+  const expenseMetricsQuery = trpc.expenses.metrics.useQuery(undefined, {
+    enabled: canReviewExpenses,
     retry: false,
   });
   const organizationAttendanceQuery = trpc.attendance.organizationStatus.useQuery(undefined, {
@@ -78,7 +79,8 @@ export default function Home({ period, onPeriodChange, consultants, backendStatu
 
   const metricError = metricsQuery.error ?? draftEntriesQuery.error ??
     additionalDraftQueries.find((query) => query.error)?.error ??
-    consultantMetricQueries.find((query) => query.error)?.error;
+    consultantMetricQueries.find((query) => query.error)?.error ??
+    (canReviewExpenses ? expenseMetricsQuery.error : undefined);
   const availableHours = useMemo(
     () => activeConsultants.reduce((total, consultant) => total + availableWorkingHours(consultant, period, range), 0),
     [activeConsultants, period, range],
@@ -113,6 +115,7 @@ export default function Home({ period, onPeriodChange, consultants, backendStatu
         ...additionalDraftQueries.map((query) => query.refetch()),
         ...consultantMetricQueries.map((query) => query.refetch()),
         ...(canViewRetainers ? [operationalAlertsQuery.refetch()] : []),
+        ...(canReviewExpenses ? [expenseMetricsQuery.refetch()] : []),
         ...(isAdmin ? [organizationAttendanceQuery.refetch()] : []),
       ]);
     } finally {
@@ -121,10 +124,11 @@ export default function Home({ period, onPeriodChange, consultants, backendStatu
   };
 
   const loading = backendStatus.loading || metricsQuery.isLoading || draftEntriesQuery.isLoading ||
-    additionalDraftQueries.some((query) => query.isLoading) || consultantMetricQueries.some((query) => query.isLoading);
+    additionalDraftQueries.some((query) => query.isLoading) || consultantMetricQueries.some((query) => query.isLoading) ||
+    (canReviewExpenses && expenseMetricsQuery.isLoading);
 
   if (user?.role === "consultant") {
-    return <MyWorkspace period={period} onPeriodChange={onPeriodChange} userName={user.name ?? "there"} consultant={consultants.find((item) => item.id === user.consultantId)} entries={personalEntriesQuery.data?.items ?? []} loading={personalEntriesQuery.isLoading} error={personalEntriesQuery.error} onRetry={() => { void personalEntriesQuery.refetch(); }} />;
+    return <MyWorkspace period={period} onPeriodChange={onPeriodChange} userName={user.name ?? "there"} consultant={consultants.find((item) => item.id === user.consultantId)} dateRange={range} />;
   }
 
   return (
@@ -166,9 +170,18 @@ export default function Home({ period, onPeriodChange, consultants, backendStatu
                 <div className="kpi-footnote">Leave and holidays are not modeled</div>
               </KpiCard>
               {canViewFinancials && <RevenueKpi amounts={metricsQuery.data?.estimatedRevenueByCurrency ?? {}} />}
-              <KpiCard label="Pending timesheets" value={formatNumber(metricsQuery.data?.pendingApproval ?? 0)} detail="Submitted entries awaiting review" icon={<AlertTriangle size={17} />} accent={(metricsQuery.data?.pendingApproval ?? 0) > 0 ? "amber" : "teal"}>
+              {can("billing.approve") && <KpiCard label="Pending timesheets" value={formatNumber(metricsQuery.data?.pendingApproval ?? 0)} detail="Submitted entries awaiting review" icon={<AlertTriangle size={17} />} accent={(metricsQuery.data?.pendingApproval ?? 0) > 0 ? "amber" : "teal"}>
                 <div className="kpi-footnote"><Link href="/approvals" className="overview-inline-link">Open approvals</Link></div>
-              </KpiCard>
+              </KpiCard>}
+              {!can("billing.approve") && can("time.read") && <KpiCard label="Submitted timesheets" value={formatNumber(metricsQuery.data?.pendingApproval ?? 0)} detail="Awaiting Finance/Admin review" icon={<AlertTriangle size={17} />} accent={(metricsQuery.data?.pendingApproval ?? 0) > 0 ? "amber" : "teal"}>
+                <div className="kpi-footnote"><Link href="/time-tracking" className="overview-inline-link">View timesheets</Link></div>
+              </KpiCard>}
+              {can("time.write") && <KpiCard label="Draft timesheets" value={formatNumber(draftCount)} detail="Entries not yet submitted" icon={<Clock3 size={17} />} accent="navy">
+                <div className="kpi-footnote"><Link href="/time-tracking" className="overview-inline-link">Review drafts</Link></div>
+              </KpiCard>}
+              {canReviewExpenses && <KpiCard label="Expense claims to review" value={formatNumber(expenseMetricsQuery.data?.pendingReview ?? 0)} detail="Submitted claims awaiting your decision" icon={<WalletCards size={17} />} accent={(expenseMetricsQuery.data?.pendingReview ?? 0) > 0 ? "amber" : "teal"}>
+                <div className="kpi-footnote"><Link href="/expenses" className="overview-inline-link">Review expenses</Link></div>
+              </KpiCard>}
               <KpiCard label="Non-billable hours" value={`${formatNumber(metricsQuery.data?.approvedNonBillableHours ?? 0)} hrs`} detail="Approved non-billable time" icon={<Clock3 size={17} />} accent="navy">
                 <div className="kpi-footnote">Excluded from billable utilization</div>
               </KpiCard>
@@ -222,10 +235,10 @@ export default function Home({ period, onPeriodChange, consultants, backendStatu
             </section>
 
             <section className="overview-operations" aria-label="Operational follow-up">
-              <article className="panel overview-operation-panel">
+              {can("billing.approve") && <article className="panel overview-operation-panel">
                 <PanelHeader eyebrow="Review queue" title="Pending approvals" action={<Link href="/approvals" className="text-link">Open approvals</Link>} />
                 <OperationSummary count={metricsQuery.data?.pendingApproval ?? 0} unit="submitted entries" empty="No submitted time entries are awaiting review." />
-              </article>
+              </article>}
               <article className="panel overview-operation-panel">
                 <PanelHeader eyebrow="Timesheet hygiene" title="Draft timesheets" action={<Link href="/time-tracking" className="text-link">Open timesheets</Link>} />
                 <OperationSummary count={draftCount} unit="draft entries" empty="No draft time entries are waiting to be submitted." />
@@ -260,26 +273,47 @@ export default function Home({ period, onPeriodChange, consultants, backendStatu
   );
 }
 
-function MyWorkspace({ period, onPeriodChange, userName, consultant, entries, loading, error, onRetry }: { period: ReportingPeriod; onPeriodChange: (period: ReportingPeriod) => void; userName: string; consultant?: Consultant; entries: TimeEntry[]; loading: boolean; error: unknown; onRetry: () => void }) {
+function MyWorkspace({ period, onPeriodChange, userName, consultant, dateRange }: { period: ReportingPeriod; onPeriodChange: (period: ReportingPeriod) => void; userName: string; consultant?: Consultant; dateRange: TimeEntryDateRange }) {
   const today = new Date();
+  const todayDate = today.toISOString().slice(0, 10);
+  const weekRange = useMemo(() => periodDateRange("this-week", todayDate), [todayDate]);
+  const previousRange = useMemo(() => previousPeriodDateRange(period, todayDate), [period, todayDate]);
   const attendanceQuery = trpc.attendance.status.useQuery(undefined, { retry: false, refetchInterval: 30000 });
+  const billableSummaryQuery = trpc.attendance.billableSummary.useQuery(dateRange, { retry: false, refetchInterval: 30000 });
+  const weekSummaryQuery = trpc.attendance.billableSummary.useQuery(weekRange, { retry: false, refetchInterval: 30000 });
+  const previousSummaryQuery = trpc.attendance.billableSummary.useQuery(previousRange, { retry: false, refetchInterval: 30000 });
   const signInMutation = trpc.attendance.signIn.useMutation();
   const signOutMutation = trpc.attendance.signOut.useMutation();
   const [attendanceError, setAttendanceError] = useState<string | null>(null);
-  const weekday = today.getDay() || 7;
-  const monday = new Date(today);
-  monday.setDate(today.getDate() - weekday + 1);
-  const sunday = new Date(monday);
-  sunday.setDate(monday.getDate() + 6);
-  const iso = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-  const week = entries.filter((entry) => entry.workDate >= iso(monday) && entry.workDate <= iso(sunday));
-  const logged = week.filter((entry) => entry.status !== "Rejected").reduce((sum, entry) => sum + entry.hours, 0);
-  const billable = week.filter((entry) => entry.status !== "Rejected" && entry.billingClassification === "Billable").reduce((sum, entry) => sum + entry.hours, 0);
-  const nonBillable = logged - billable;
-  const capacity = consultant?.weeklyCapacityHours;
-  const utilization = capacity && capacity > 0 ? Math.round((billable / capacity) * 100) : null;
-  const projects = Array.from(new Map(entries.filter((entry) => entry.projectReference).map((entry) => [entry.projectId, entry.projectReference!])).values());
-  const recent = [...entries].sort((a, b) => b.workDate.localeCompare(a.workDate)).slice(0, 5);
+  const billable = Math.round(((billableSummaryQuery.data?.totalBillableMinutes ?? 0) / 60) * 100) / 100;
+  const todayHours = (attendanceQuery.data?.todayMinutes ?? 0) / 60;
+  const weekMinutes = weekSummaryQuery.data?.totalBillableMinutes ?? 0;
+  const trackedDays = (billableSummaryQuery.data?.dailyBillableMinutes ?? []).filter((day) => day.minutes > 0).length;
+  const averageHoursPerTrackedDay = trackedDays > 0
+    ? (billableSummaryQuery.data?.totalBillableMinutes ?? 0) / 60 / trackedDays
+    : 0;
+  const dailyTrend = useMemo(() => {
+    const minutesByDate = new Map((billableSummaryQuery.data?.dailyBillableMinutes ?? []).map((day) => [day.workDate, day.minutes]));
+    const from = new Date(`${dateRange.from}T00:00:00Z`);
+    const to = new Date(`${dateRange.to}T00:00:00Z`);
+    const days: { date: string; day: string; hours: number }[] = [];
+    for (const cursor = new Date(from); cursor <= to; cursor.setUTCDate(cursor.getUTCDate() + 1)) {
+      const date = cursor.toISOString().slice(0, 10);
+      days.push({
+        date,
+        day: cursor.toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" }),
+        hours: (minutesByDate.get(date) ?? 0) / 60,
+      });
+    }
+    return days;
+  }, [billableSummaryQuery.data?.dailyBillableMinutes, dateRange]);
+  const capacity = consultant ? availableWorkingHours(consultant, period, dateRange) : 0;
+  const utilization = utilizationFormula(billable, capacity);
+  const completedSessions = (billableSummaryQuery.data?.recentSessions ?? [])
+    .filter((session) => session.signOutAt)
+    .slice(0, 5);
+  const previousMinutes = previousSummaryQuery.data?.totalBillableMinutes ?? 0;
+  const periodComparison = getPeriodComparisonDetail(billableSummaryQuery.data?.totalBillableMinutes, previousMinutes);
   const toggleAttendance = async () => {
     setAttendanceError(null);
     try {
@@ -288,47 +322,114 @@ function MyWorkspace({ period, onPeriodChange, userName, consultant, entries, lo
       } else {
         await signInMutation.mutateAsync();
       }
-      await attendanceQuery.refetch();
+      await Promise.all([attendanceQuery.refetch(), billableSummaryQuery.refetch(), weekSummaryQuery.refetch()]);
     } catch (mutationError) {
       setAttendanceError(mutationError instanceof Error ? mutationError.message : "Could not update attendance status.");
     }
   };
 
   const isSignedIn = attendanceQuery.data?.isSignedIn ?? false;
+  const dashboardError = billableSummaryQuery.error ?? weekSummaryQuery.error ?? previousSummaryQuery.error;
+  const retryDashboard = () => {
+    void Promise.all([billableSummaryQuery.refetch(), weekSummaryQuery.refetch(), previousSummaryQuery.refetch()]);
+  };
+  const dashboardLoading = billableSummaryQuery.isLoading || weekSummaryQuery.isLoading || previousSummaryQuery.isLoading || attendanceQuery.isLoading;
   return <AppShell period={period} onPeriodChange={onPeriodChange}><main className="dashboard-page my-workspace">
     <PageHeader
       eyebrow="My workspace"
       title={`Good ${today.getHours() < 12 ? "morning" : today.getHours() < 18 ? "afternoon" : "evening"}, ${userName.split(" ")[0]}`}
-      description="Your time, projects, and timesheet actions for the week."
+      description={`Your attendance and billable hours for ${periodLabel(period).toLowerCase()}.`}
       actions={
         <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
           {attendanceError && <span style={{ color: "#B42318", fontSize: "12px" }}>{attendanceError}</span>}
           <button className={`button ${isSignedIn ? "button-quiet" : "button-primary"}`} onClick={() => void toggleAttendance()} disabled={signInMutation.isPending || signOutMutation.isPending}>
             {signInMutation.isPending || signOutMutation.isPending ? "Updating…" : isSignedIn ? "Sign off" : "Sign in"}
           </button>
-          <Link href="/time-tracking" className="button button-primary"><Timer size={15} /> Log time</Link>
+          <Link href="/time-tracking" className="button button-primary"><Timer size={15} /> View tracked hours</Link>
         </div>
       }
-      meta={<span className="last-updated">{isSignedIn ? "Active" : "Offline"} · {iso(monday)} – {iso(sunday)}</span>}
+      meta={<span className="last-updated">{isSignedIn ? `Signed in since ${formatSessionTime(attendanceQuery.data?.openSession?.signInAt ?? null)}` : "Not signed in"}</span>}
     />
-    {loading ? <DashboardSkeleton /> : error ? <BackendState error={error} onRetry={onRetry} title="Your timesheets are unavailable" /> : <>
-      <section className="kpi-grid workspace-kpis" aria-label="This week's summary">
-        <KpiCard label="Hours logged" value={`${formatNumber(logged)} hrs`} detail="Draft, submitted, and approved this week" icon={<Clock3 size={17} />} accent="teal" />
-        <KpiCard label="Billable hours" value={`${formatNumber(billable)} hrs`} detail="Not rejected" icon={<Timer size={17} />} accent="blue" />
-        <KpiCard label="Non-billable hours" value={`${formatNumber(nonBillable)} hrs`} detail="Not rejected" icon={<UsersRound size={17} />} accent="navy" />
-        <KpiCard label="My utilization" value={utilization == null ? "—" : `${utilization}%`} detail={capacity ? `${formatNumber(capacity)} hour weekly capacity` : "Capacity not available"} icon={<CheckCircle2 size={17} />} accent={utilization != null && utilization >= 100 ? "amber" : "teal"} />
+    {dashboardLoading ? <DashboardSkeleton /> : dashboardError ? <BackendState error={dashboardError} onRetry={retryDashboard} title="Your tracked hours are unavailable" /> : <>
+      <section className="kpi-grid workspace-kpis" aria-label={`${periodLabel(period)} summary`}>
+        <KpiCard label="Billable hours" value={`${formatNumber(billable)} hrs`} detail={periodComparison} icon={<Timer size={17} />} accent="blue" />
+        <KpiCard label="Today" value={`${formatNumber(Math.round(todayHours * 100) / 100)} hrs`} detail={isSignedIn ? "Session currently running" : "Today's attendance total"} icon={<Clock3 size={17} />} accent="teal" />
+        <KpiCard label="This week" value={`${formatNumber(Math.round(weekMinutes / 60 * 100) / 100)} hrs`} detail="Monday through Sunday" icon={<RefreshCw size={17} />} accent="navy" />
+        <KpiCard label="Tracked days" value={formatNumber(trackedDays)} detail={trackedDays ? `${formatNumber(Math.round(averageHoursPerTrackedDay * 100) / 100)} hrs average per tracked day` : "No tracked days yet"} icon={<UserCheck size={17} />} accent="teal" />
+        <KpiCard label="My utilization" value={utilization == null ? "—" : `${utilization}%`} detail={capacity > 0 ? `${formatNumber(capacity)} hours available in selected period` : "Capacity not available"} icon={<CheckCircle2 size={17} />} accent={utilization != null && utilization >= 100 ? "amber" : "teal"} />
       </section>
-      <section className="overview-operations workspace-sections">
-        <article className="panel overview-operation-panel"><PanelHeader eyebrow="Your entries" title="My timesheets" action={<Link href="/time-tracking" className="text-link">View all <ArrowRight size={14} /></Link>} />
-          {recent.length ? <div className="workspace-entry-list">{recent.map((entry) => <div className="workspace-entry" key={entry.id}><span><strong>{entry.projectReference?.name ?? "Project"}</strong><small>{entry.workDate} · {entry.hours} hrs · {entry.billingClassification}</small></span><span className={`workspace-status status-${entry.status.toLowerCase()}`}>{entry.status}</span></div>)}</div> : <EmptyState title="No time entries yet" description="Log your first entry to start your weekly timesheet." />}
+      <section className="overview-analytics-grid workspace-analytics" aria-label="Consultant attendance analytics">
+        <article className="panel chart-panel overview-chart-panel">
+          <PanelHeader eyebrow="Daily hours" title="Billable hours trend" detail={`Attendance tracked during ${periodLabel(period).toLowerCase()}`} />
+          {trackedDays === 0 ? <EmptyState title="No tracked hours in this period" description="Sign in to start automatically tracking billable hours." /> : (
+            <div className="overview-chart workspace-trend-chart" role="img" aria-label="Daily billable hours trend for the selected period">
+              <ResponsiveContainer width="100%" height={230}>
+                <BarChart data={dailyTrend} margin={{ top: 12, right: 12, bottom: 4, left: 0 }}>
+                  <CartesianGrid vertical={false} stroke="#E6EDF2" />
+                  <XAxis dataKey="day" interval="preserveStartEnd" tickLine={false} axisLine={false} tick={{ fill: "#69798B", fontSize: 11 }} />
+                  <YAxis tickLine={false} axisLine={false} tick={{ fill: "#69798B", fontSize: 11 }} tickFormatter={(value) => `${value}h`} />
+                  <Tooltip formatter={(value) => [`${formatNumber(Number(value))} hrs`, "Billable"]} />
+                  <Bar dataKey="hours" name="Billable" fill="#147D73" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
         </article>
-        <article className="panel overview-operation-panel"><PanelHeader eyebrow="From your entries" title="My projects" />
-          {projects.length ? <ul className="workspace-project-list">{projects.map((project) => <li key={project.id}><strong>{project.name}</strong><span>{project.status}</span></li>)}</ul> : <EmptyState title="No project history yet" description="Projects will appear here after time has been recorded against them." />}
-          <Link href="/time-tracking" className="button button-quiet workspace-secondary-action"><Timer size={14} />Open timesheets</Link>
+        <article className="panel overview-operation-panel workspace-session-panel">
+          <PanelHeader eyebrow="Attendance" title="Recent sessions" detail="Sign-in and sign-out activity in this period" />
+          {attendanceQuery.error ? (
+            <BackendState error={attendanceQuery.error} onRetry={() => { void attendanceQuery.refetch(); }} title="Session details unavailable" />
+          ) : (
+            <>
+              <div className="workspace-current-session">
+                <StatusBadge tone={isSignedIn ? "success" : "neutral"}>{isSignedIn ? "Timer running" : "Not signed in"}</StatusBadge>
+                {isSignedIn && <span>Since {formatSessionTime(attendanceQuery.data?.openSession?.signInAt ?? null)} · {formatDurationMinutes(attendanceQuery.data?.openSessionMinutes ?? 0)} elapsed</span>}
+                {!isSignedIn && <span>Sign in to start tracking billable time.</span>}
+              </div>
+              {completedSessions.length ? (
+                <div className="workspace-session-list">
+                  {completedSessions.map((session) => (
+                    <div className="workspace-session-row" key={session.id}>
+                      <span>
+                        <strong>{formatSessionDate(session.workDate)}</strong>
+                        <small>{formatSessionTime(session.signInAt)} – {formatSessionTime(session.signOutAt)}</small>
+                      </span>
+                      <b>{formatDurationMinutes(session.durationMinutes)}</b>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <EmptyState title="No completed sessions yet" description="Completed attendance sessions for this period will appear here." />
+              )}
+              <Link href="/time-tracking" className="button button-quiet workspace-secondary-action"><Timer size={14} />Open tracked hours</Link>
+            </>
+          )}
         </article>
       </section>
+      <p className="workspace-tracking-note">All time between sign-in and sign-out is counted as billable and updated from attendance records.</p>
     </>}
   </main></AppShell>;
+}
+
+function getPeriodComparisonDetail(currentMinutes: number | undefined, previousMinutes: number) {
+  if (currentMinutes == null) return "Comparing with the previous period…";
+  if (previousMinutes === 0) return currentMinutes > 0 ? "No tracked hours in the previous period" : "No hours in either period";
+  const differenceHours = Math.round(((currentMinutes - previousMinutes) / 60) * 100) / 100;
+  const percentage = Math.round((currentMinutes - previousMinutes) / previousMinutes * 100);
+  const signedDifference = differenceHours > 0 ? `+${formatNumber(differenceHours)}` : `${formatNumber(differenceHours)}`;
+  const signedPercentage = percentage > 0 ? `+${percentage}` : `${percentage}`;
+  return `${signedDifference} hrs (${signedPercentage}%) vs previous period`;
+}
+
+function formatSessionDate(workDate: string) {
+  const date = new Date(`${workDate}T00:00:00Z`);
+  return Number.isNaN(date.getTime()) ? workDate : date.toLocaleDateString([], { month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+function formatSessionTime(iso: string | null) {
+  if (!iso) return "—";
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
 function RevenueKpi({ amounts }: { amounts: Partial<Record<string, number>> }) {
@@ -367,7 +468,6 @@ interface OrganizationAttendanceRow {
   signInAt: string | null;
   todayMinutes: number;
   billableHours: number;
-  approvedBillableHours: number;
 }
 
 function formatDurationMinutes(minutes: number) {
@@ -387,10 +487,13 @@ function formatClockIn(iso: string | null) {
 function TeamAttendancePanel({ rows, loading, error }: { rows: OrganizationAttendanceRow[]; loading: boolean; error: unknown }) {
   const signedInCount = rows.filter((row) => row.isSignedIn).length;
   const onlineOnlyCount = rows.filter((row) => !row.isSignedIn && row.isOnline).length;
-  const summary = `${signedInCount} working${onlineOnlyCount > 0 ? ` · ${onlineOnlyCount} online` : ""} · ${rows.length} team members`;
+  const memberCount = `${rows.length} team member${rows.length === 1 ? "" : "s"}`;
+  const summary = onlineOnlyCount > 0
+    ? `${memberCount} · ${onlineOnlyCount} online without an active timer`
+    : memberCount;
 
   return (
-    <section className="panel" aria-label="Live team attendance">
+    <section className="panel team-attendance-panel" aria-label="Live team attendance">
       <PanelHeader
         eyebrow="Live attendance"
         title="Team working status"
@@ -408,26 +511,26 @@ function TeamAttendancePanel({ rows, loading, error }: { rows: OrganizationAtten
       ) : rows.length === 0 ? (
         <EmptyState title="No active team accounts" description="Team attendance appears here once organization users are active." />
       ) : (
-        <DataTable className="data-table">
+        <DataTable className="data-table team-attendance-table">
           <thead>
             <tr>
-              <th>Team member</th>
-              <th>Role</th>
-              <th>Status</th>
-              <th>Signed in at</th>
-              <th>Today</th>
-              <th className="num">Month billable</th>
+              <th className="team-attendance-member">Team member</th>
+              <th className="team-attendance-role">Role</th>
+              <th className="team-attendance-status">Status</th>
+              <th className="team-attendance-number">Today</th>
+              <th className="team-attendance-clock">Signed in at</th>
+              <th className="team-attendance-number">Month billable</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((member) => (
               <tr key={member.userId}>
-                <td>
+                <td className="team-attendance-member">
                   <strong>{member.name ?? "Team member"}</strong>
-                  {member.email && <div style={{ fontSize: "12px", color: "#5f7068" }}>{member.email}</div>}
+                  {member.email && <small className="team-attendance-email">{member.email}</small>}
                 </td>
-                <td style={{ textTransform: "capitalize" }}>{member.role}</td>
-                <td>
+                <td className="team-attendance-role">{member.role}</td>
+                <td className="team-attendance-status">
                   {member.isSignedIn ? (
                     <StatusBadge tone="success">{member.isOnline ? "Working · Online" : "Working"}</StatusBadge>
                   ) : member.isOnline ? (
@@ -436,9 +539,9 @@ function TeamAttendancePanel({ rows, loading, error }: { rows: OrganizationAtten
                     <StatusBadge tone="neutral">Offline</StatusBadge>
                   )}
                 </td>
-                <td>{formatClockIn(member.signInAt)}</td>
-                <td>{member.isSignedIn || member.todayMinutes > 0 ? formatDurationMinutes(member.todayMinutes) : "—"}</td>
-                <td className="num">{member.consultantId ? `${formatNumber(member.billableHours)} hrs` : "—"}</td>
+                <td className="team-attendance-number">{member.isSignedIn || member.todayMinutes > 0 ? formatDurationMinutes(member.todayMinutes) : "—"}</td>
+                <td className="team-attendance-clock">{formatClockIn(member.signInAt)}</td>
+                <td className="team-attendance-number">{member.consultantId ? `${formatNumber(member.billableHours)} hrs` : "—"}</td>
               </tr>
             ))}
           </tbody>

@@ -106,8 +106,8 @@ Frontend unit tests are not currently exposed as a package script. Run the TypeS
 | Role | Typical access |
 | --- | --- |
 | Admin | Organization operations, user management, approvals, and authorized financial metrics |
-| Manager | Consultant and delivery operations, approvals, and non-financial utilization |
-| Finance | Authorized financial reporting and client/project reference data |
+| Manager | Consultant and delivery operations, expense approvals, and non-financial utilization |
+| Finance | Billable-timesheet approvals, authorized financial reporting, and client/project reference data |
 | Consultant | Own consultant profile, own time entries, submission, and own-history client/project choices |
 
 The backend remains authoritative for every permission check. Cross-organization isolation is applied to organization-owned records. See [backend/README.md](backend/README.md) for backend setup and test-database details.

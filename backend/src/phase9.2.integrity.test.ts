@@ -10,7 +10,7 @@ import { TRPCError } from "@trpc/server";
 
 describe("Approval Integrity, Concurrency & Financial Snapshots", () => {
   let db: Awaited<ReturnType<typeof requireMongoDb>>;
-  
+
   // Test actors
   const adminActor: User = { id: new ObjectId().toHexString(), openId: "admin-openId", name: "Admin Test", email: "admin@test.com", loginMethod: "test", role: "admin", consultantId: null, createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date() };
   const managerActor: User = { id: new ObjectId().toHexString(), openId: "manager-openId", name: "Manager Test", email: "manager@test.com", loginMethod: "test", role: "manager", consultantId: null, createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date() };
@@ -125,10 +125,10 @@ describe("Approval Integrity, Concurrency & Financial Snapshots", () => {
       const submitted = await erp.transitionTimeEntry(entry.id, "Submitted", consultantActorA);
       expect(submitted.status).toBe("Submitted");
 
-      // Approve as Manager
-      const approved = await erp.transitionTimeEntry(entry.id, "Approved", managerActor);
+      // Approve as Finance
+      const approved = await erp.transitionTimeEntry(entry.id, "Approved", financeActor);
       expect(approved.status).toBe("Approved");
-      expect(approved.reviewedBy).toBe(managerActor.id);
+      expect(approved.reviewedBy).toBe(financeActor.id);
 
       // Verify audit record in MongoDB
       const history = await erp.listApprovalHistory(entry.id, adminActor);
@@ -136,7 +136,7 @@ describe("Approval Integrity, Concurrency & Financial Snapshots", () => {
       const approvalAudit = history.find(h => h.newStatus === "Approved");
       expect(approvalAudit).toBeDefined();
       expect(approvalAudit?.previousStatus).toBe("Submitted");
-      expect(approvalAudit?.actedBy).toBe(managerActor.id);
+      expect(approvalAudit?.actedBy).toBe(financeActor.id);
     });
 
     it("Scenario 2: Approval fails before time-entry update if invalid transition or missing", async () => {
@@ -177,7 +177,7 @@ describe("Approval Integrity, Concurrency & Financial Snapshots", () => {
       });
 
       try {
-        await expect(erp.transitionTimeEntry(entry.id, "Approved", managerActor)).rejects.toThrow(/Audit history write failed|Approval transition failed and was rolled back/);
+        await expect(erp.transitionTimeEntry(entry.id, "Approved", financeActor)).rejects.toThrow(/Audit history write failed|Approval transition failed and was rolled back/);
 
         // Verify persisted DB state: entry must NOT remain Approved!
         const persisted = await collection<TimeEntryDocument>(db, "timeEntries").findOne({ _id: new ObjectId(entry.id) });
@@ -201,7 +201,7 @@ describe("Approval Integrity, Concurrency & Financial Snapshots", () => {
       await erp.transitionTimeEntry(entry.id, "Submitted", consultantActorA);
 
       // Two reviewers simultaneously transition the same entry
-      const reviewer1 = managerActor;
+      const reviewer1 = financeActor;
       const reviewer2 = adminActor;
 
       const [res1, res2] = await Promise.allSettled([
@@ -237,7 +237,7 @@ describe("Approval Integrity, Concurrency & Financial Snapshots", () => {
       expect(entry.status).toBe("Draft");
 
       // Attempt illegal transition directly from Draft -> Approved
-      await expect(erp.transitionTimeEntry(entry.id, "Approved", managerActor)).rejects.toThrow(/Cannot move/);
+      await expect(erp.transitionTimeEntry(entry.id, "Approved", financeActor)).rejects.toThrow(/Cannot move/);
 
       // Inspect DB state
       const check = await collection<TimeEntryDocument>(db, "timeEntries").findOne({ _id: new ObjectId(entry.id) });
@@ -245,7 +245,7 @@ describe("Approval Integrity, Concurrency & Financial Snapshots", () => {
     });
 
     it("Scenario 6: The actor is strictly prevented from approving their own entry", async () => {
-      // Manager creates an entry
+      // An administrator creates an entry
       const entry = await erp.createTimeEntry({
         consultantId: testConsultantA.id,
         clientId: testClient.id,
@@ -254,15 +254,15 @@ describe("Approval Integrity, Concurrency & Financial Snapshots", () => {
         description: "Task 1 Scenario 6 Self-Approval by creator",
         hours: 4,
         billingClassification: "Billable",
-      }, managerActor);
+      }, adminActor);
 
-      await erp.transitionTimeEntry(entry.id, "Submitted", managerActor);
+      await erp.transitionTimeEntry(entry.id, "Submitted", adminActor);
 
-      // Manager attempts to approve their own entry
-      await expect(erp.transitionTimeEntry(entry.id, "Approved", managerActor)).rejects.toThrow(/cannot approve or reject your own/);
+      // Administrator attempts to approve their own entry
+      await expect(erp.transitionTimeEntry(entry.id, "Approved", adminActor)).rejects.toThrow(/cannot approve or reject your own/);
 
-      // Also verify if a consultant who is given reviewer role cannot approve their own consultant record entry
-      const dualRoleActor: User = { ...consultantActorA, role: "manager" }; // consultant A with manager role
+      // A consultant with administrator review permissions still cannot approve their own consultant record entry
+      const dualRoleActor: User = { ...consultantActorA, role: "admin" };
       const entry2 = await erp.createTimeEntry({
         consultantId: testConsultantA.id,
         clientId: testClient.id,
@@ -307,7 +307,7 @@ describe("Approval Integrity, Concurrency & Financial Snapshots", () => {
       });
 
       try {
-        await expect(erp.transitionTimeEntry(entry.id, "Approved", managerActor)).rejects.toThrow();
+        await expect(erp.transitionTimeEntry(entry.id, "Approved", financeActor)).rejects.toThrow();
 
         // Check persisted state: status must remain Submitted, no audit written
         const history = await collection<ApprovalHistoryDocument>(db, "timeEntryApprovalHistory").find({ timeEntryId: new ObjectId(entry.id), newStatus: "Approved" }).toArray();
@@ -441,9 +441,9 @@ describe("Approval Integrity, Concurrency & Financial Snapshots", () => {
         billingClassification: "Billable",
       }, adminActor);
 
-      // Approve EUR entry (approved by Manager to comply with no self-approval)
+      // Approve EUR entry (approved by Finance to comply with no self-approval)
       await erp.transitionTimeEntry(eurEntry.id, "Submitted", adminActor);
-      await erp.transitionTimeEntry(eurEntry.id, "Approved", managerActor);
+      await erp.transitionTimeEntry(eurEntry.id, "Approved", financeActor);
 
       // Query metrics
       const metrics = await erp.timeEntryMetrics({ from: "2026-10-01", to: "2026-10-31" }, financeActor);
@@ -492,8 +492,9 @@ describe("Approval Integrity, Concurrency & Financial Snapshots", () => {
       await expect(erp.listProjects(consultantActorA)).rejects.toThrow(/not assigned to a project scope/);
     });
 
-    it("Manager has management and approval permissions but financial metrics are scrubbed", async () => {
-      expect(hasPermission("manager", "time.approve")).toBe(true);
+    it("Manager retains expense approval permission but financial metrics are scrubbed", async () => {
+      expect(hasPermission("manager", "expenses.approve")).toBe(true);
+      expect(hasPermission("manager", "billing.approve")).toBe(false);
       expect(hasPermission("manager", "metrics.financial")).toBe(false);
 
       const metrics = await erp.timeEntryMetrics({ from: "2026-10-01", to: "2026-10-31" }, managerActor);
@@ -502,9 +503,11 @@ describe("Approval Integrity, Concurrency & Financial Snapshots", () => {
       expect(metrics.billableHours).toBeGreaterThanOrEqual(0);
     });
 
-    it("Finance has financial metrics and client management but cannot submit or approve time", () => {
+    it("Finance has billable-time approval, expense approval, and financial metrics but cannot submit or edit time", () => {
       expect(hasPermission("finance", "metrics.financial")).toBe(true);
-      expect(hasPermission("finance", "time.approve")).toBe(false);
+      expect(hasPermission("finance", "expenses.approve")).toBe(true);
+      expect(hasPermission("finance", "billing.approve")).toBe(true);
+      expect(hasPermission("admin", "expenses.approve")).toBe(false);
       expect(hasPermission("finance", "time.submit")).toBe(false);
       expect(hasPermission("finance", "time.write")).toBe(false);
     });

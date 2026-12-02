@@ -28,8 +28,9 @@ const pageSize = 6;
 export default function Consultants({ period, onPeriodChange, records, clients, projects, backendStatus, onCreate, onUpdate, onDeactivate, onRetry }: ConsultantsProps) {
   const { can, user } = useAuth();
   const canViewFinancials = can("metrics.financial");
+  const canViewOrganizationAttendance = can("users.manage") && Boolean(user?.organizationId);
   const organizationAttendanceQuery = trpc.attendance.organizationStatus.useQuery(undefined, {
-    enabled: user?.role === "admin",
+    enabled: canViewOrganizationAttendance,
     retry: false,
     refetchInterval: 30000,
   });
@@ -96,12 +97,12 @@ export default function Consultants({ period, onPeriodChange, records, clients, 
 function SortButton({ label, sortKey, activeKey, direction, onClick }: { label: string; sortKey: ConsultantSortKey; activeKey: ConsultantSortKey; direction: "asc" | "desc"; onClick: (key: ConsultantSortKey) => void }) { return <button onClick={() => onClick(sortKey)}>{label}<span className={`sort-indicator ${activeKey === sortKey ? "is-active" : ""}`}>{activeKey === sortKey ? direction === "asc" ? "↑" : "↓" : "↕"}</span></button>; }
 
 function ConsultantDetail({ record, period, canViewFinancials, canViewMetrics, canReadTime, clients, projects, onClose, onEdit, onDeactivate }: { record: Consultant; period: ReportingPeriod; canViewFinancials: boolean; canViewMetrics: boolean; canReadTime: boolean; clients: Client[]; projects: Project[]; onClose: () => void; onEdit?: () => void; onDeactivate?: () => void }) {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const range = useMemo(() => periodDateRange(period), [period]);
   const consultantQuery = trpc.consultants.get.useQuery({ id: record.id }, { retry: false });
   const metricsQuery = trpc.timeEntries.metrics.useQuery({ ...range, consultantId: record.id }, { enabled: canViewMetrics, retry: false });
   const entriesQuery = trpc.timeEntries.list.useQuery({ consultantId: record.id, page: 1, pageSize: 100 }, { enabled: canReadTime, retry: false });
-  const attendanceQuery = trpc.attendance.organizationStatus.useQuery(undefined, { enabled: user?.role === "admin", retry: false, refetchInterval: 30000 });
+  const attendanceQuery = trpc.attendance.organizationStatus.useQuery(undefined, { enabled: can("users.manage") && Boolean(user?.organizationId), retry: false, refetchInterval: 30000 });
   const consultant = consultantQuery.data ?? record;
   const availableHours = availableWorkingHours(consultant, period, range);
   const approvedHours = metricsQuery.data?.approvedBillableHours;

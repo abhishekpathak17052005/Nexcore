@@ -23,7 +23,7 @@ import { PendingApprovalView } from "./views/PendingApprovalView";
 import PublicInfoPage from "./views/PublicInfoPage";
 import { trpc } from "@/lib/trpc";
 import type { BackendStatus } from "@/lib/backendService";
-import { AuthProvider, useAuth, type ClientPermission, type ClientRole } from "@/contexts/AuthContext";
+import { AuthProvider, roleHasPermission, useAuth, type ClientPermission, type ClientRole } from "@/contexts/AuthContext";
 import { Loader2, Lock, ShieldAlert } from "lucide-react";
 import type {
   ReportingPeriod,
@@ -74,7 +74,7 @@ function ProtectedView({
   disallowRoles?: ClientRole[];
   children: React.ReactNode;
 }) {
-  const { user, loading, can } = useAuth();
+  const { user, loading, can, isActive } = useAuth();
 
   if (loading) {
     return (
@@ -112,6 +112,20 @@ function ProtectedView({
 
   if (user.membershipStatus === "unassigned") {
     return <OnboardingPage />;
+  }
+
+  if (!isActive) {
+    return (
+      <div style={{ padding: "60px 24px", textAlign: "center", maxWidth: "560px", margin: "40px auto" }}>
+        <div style={{ width: "52px", height: "52px", borderRadius: "14px", background: "rgba(239, 68, 68, 0.12)", color: "#EF4444", display: "grid", placeItems: "center", margin: "0 auto 16px" }}>
+          <ShieldAlert size={28} />
+        </div>
+        <h2 style={{ fontSize: "22px", fontWeight: 800, color: "#0F172A", marginBottom: "8px" }}>Account Disabled</h2>
+        <p style={{ color: "#64748B", fontSize: "14px", lineHeight: "1.5" }}>
+          Your account is disabled. Contact your organization administrator to restore access.
+        </p>
+      </div>
+    );
   }
 
   if ((permission && !can(permission)) || (disallowRoles && disallowRoles.includes(user.role))) {
@@ -228,13 +242,15 @@ function Router({
             return <OnboardingPage />;
           }
           return (
-            <Home
-              period={period}
-              onPeriodChange={onPeriodChange}
-              consultants={consultants}
-              backendStatus={backendStatus}
-              onRetry={onRetry}
-            />
+            <ProtectedView>
+              <Home
+                period={period}
+                onPeriodChange={onPeriodChange}
+                consultants={consultants}
+                backendStatus={backendStatus}
+                onRetry={onRetry}
+              />
+            </ProtectedView>
           );
         }}
       </Route>
@@ -265,7 +281,7 @@ function Router({
       </Route>
       <Route path="/approvals">
         {() => (
-          <ProtectedView permission="time.approve">
+          <ProtectedView permission="billing.approve">
             <TimeTracking key="approvals" {...timeTrackingProps} view="approvals" />
           </ProtectedView>
         )}
@@ -400,26 +416,35 @@ function App() {
   const authQuery = trpc.auth.me.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
   const logoutMutation = trpc.auth.logout.useMutation();
 
-  const isConsultant = authQuery.data?.role === "consultant";
-  const canViewFinancials = authQuery.data?.role === "admin" || authQuery.data?.role === "finance";
-  const isAuthenticated = Boolean(authQuery.data);
+  const role = authQuery.data?.role;
+  const isActiveMember = Boolean(
+    authQuery.data &&
+    authQuery.data.status !== "disabled" &&
+    (!authQuery.data.membershipStatus || authQuery.data.membershipStatus === "active")
+  );
+  const isConsultant = role === "consultant";
+  const canViewFinancials = isActiveMember && roleHasPermission(role, "metrics.financial");
+  const canReadConsultants = isActiveMember && roleHasPermission(role, "consultants.read");
+  const canReadClients = isActiveMember && roleHasPermission(role, "clients.read");
+  const canReadProjects = isActiveMember && roleHasPermission(role, "projects.read");
+  const canReadTimeEntries = isActiveMember && roleHasPermission(role, "time.read");
+  const canReadRetainers = canReadClients && !isConsultant;
 
-  // Real backend queries across all screens - only fire when authenticated
-  const consultantQuery = trpc.consultants.list.useQuery(undefined, { enabled: isAuthenticated, retry: false });
-  const clientQuery = trpc.clients.list.useQuery(undefined, { enabled: isAuthenticated && !isConsultant, retry: false });
-  const projectQuery = trpc.projects.list.useQuery(undefined, { enabled: isAuthenticated && !isConsultant, retry: false });
-  const workOptionsQuery = trpc.timeEntries.workOptions.useQuery(undefined, { enabled: isAuthenticated && isConsultant, retry: false });
-  const timeEntryQuery = trpc.timeEntries.list.useQuery({ page: 1, pageSize: 100 }, { enabled: isAuthenticated, retry: false });
+  const consultantQuery = trpc.consultants.list.useQuery(undefined, { enabled: canReadConsultants, retry: false });
+  const clientQuery = trpc.clients.list.useQuery(undefined, { enabled: canReadClients && !isConsultant, retry: false });
+  const projectQuery = trpc.projects.list.useQuery(undefined, { enabled: canReadProjects && !isConsultant, retry: false });
+  const workOptionsQuery = trpc.timeEntries.workOptions.useQuery(undefined, { enabled: canReadTimeEntries && isConsultant, retry: false });
+  const timeEntryQuery = trpc.timeEntries.list.useQuery({ page: 1, pageSize: 100 }, { enabled: canReadTimeEntries, retry: false });
   const additionalTimeEntryPages = trpc.useQueries((queries) => {
     const pageCount = Math.ceil((timeEntryQuery.data?.total ?? 0) / 100);
     return Array.from({ length: isConsultant ? Math.max(0, pageCount - 1) : 0 }, (_, index) =>
       queries.timeEntries.list({ page: index + 2, pageSize: 100 }, {
-        enabled: isAuthenticated && isConsultant,
+        enabled: canReadTimeEntries && isConsultant,
         retry: false,
       }),
     );
   });
-  const retainerQuery = trpc.retainers.list.useQuery(undefined, { enabled: isAuthenticated && !isConsultant, retry: false });
+  const retainerQuery = trpc.retainers.list.useQuery(undefined, { enabled: canReadRetainers, retry: false });
 
   // Retainer usage queries - fetch for all retainers
   // Mutations
@@ -442,14 +467,14 @@ function App() {
   const retainerTerminate = trpc.retainers.terminate.useMutation();
 
   const refetchBackend = async () => {
-    if (!isAuthenticated) return;
-    await Promise.all([
-      consultantQuery.refetch(),
-      !isConsultant ? clientQuery.refetch() : workOptionsQuery.refetch(),
-      !isConsultant ? projectQuery.refetch() : Promise.resolve(),
-      timeEntryQuery.refetch(),
-      !isConsultant ? retainerQuery.refetch() : Promise.resolve(),
-    ]);
+    const refetches: Promise<unknown>[] = [];
+    if (canReadConsultants) refetches.push(consultantQuery.refetch());
+    if (canReadClients && !isConsultant) refetches.push(clientQuery.refetch());
+    if (canReadProjects && !isConsultant) refetches.push(projectQuery.refetch());
+    if (canReadTimeEntries) refetches.push(timeEntryQuery.refetch());
+    if (canReadTimeEntries && isConsultant) refetches.push(workOptionsQuery.refetch());
+    if (canReadRetainers) refetches.push(retainerQuery.refetch());
+    await Promise.all(refetches);
   };
 
   const handleLogout = async () => {
@@ -467,24 +492,29 @@ function App() {
 
   const backendStatus: BackendStatus = {
     enabled: true,
-    loading:
-      isAuthenticated &&
-      (consultantQuery.isLoading ||
-        (!isConsultant && clientQuery.isLoading) ||
-        (!isConsultant && projectQuery.isLoading) ||
-        (!isConsultant && retainerQuery.isLoading) ||
-        timeEntryQuery.isLoading),
+    loading: isActiveMember && (
+      (canReadConsultants && consultantQuery.isLoading) ||
+      (canReadClients && !isConsultant && clientQuery.isLoading) ||
+      (canReadProjects && !isConsultant && projectQuery.isLoading) ||
+      (canReadTimeEntries && isConsultant && workOptionsQuery.isLoading) ||
+      (canReadTimeEntries && timeEntryQuery.isLoading) ||
+      (canReadRetainers && retainerQuery.isLoading)
+    ),
     error:
-      consultantQuery.error ??
-      (!isConsultant ? clientQuery.error : null) ??
-      (!isConsultant ? projectQuery.error : null) ??
-      (!isConsultant ? retainerQuery.error : null) ??
-      timeEntryQuery.error,
+      (canReadConsultants ? consultantQuery.error : null) ??
+      (canReadClients && !isConsultant ? clientQuery.error : null) ??
+      (canReadProjects && !isConsultant ? projectQuery.error : null) ??
+      (canReadTimeEntries && isConsultant ? workOptionsQuery.error : null) ??
+      (canReadRetainers ? retainerQuery.error : null) ??
+      (canReadTimeEntries ? timeEntryQuery.error : null),
     ready:
-      isAuthenticated &&
-      consultantQuery.isSuccess &&
-      (isConsultant || (clientQuery.isSuccess && projectQuery.isSuccess && retainerQuery.isSuccess)) &&
-      timeEntryQuery.isSuccess,
+      isActiveMember &&
+      (!canReadConsultants || consultantQuery.isSuccess) &&
+      (!canReadClients || isConsultant || clientQuery.isSuccess) &&
+      (!canReadProjects || isConsultant || projectQuery.isSuccess) &&
+      (!canReadTimeEntries || !isConsultant || workOptionsQuery.isSuccess) &&
+      (!canReadTimeEntries || timeEntryQuery.isSuccess) &&
+      (!canReadRetainers || retainerQuery.isSuccess),
   };
 
   const consultants = backendStatus.ready ? (consultantQuery.data ?? []) : [];

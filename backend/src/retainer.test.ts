@@ -332,7 +332,7 @@ describe("Retainer Management Integration Tests", () => {
   describe("Usage Calculation", () => {
     it("calculates usage for hour-based retainer with approved time entries", async () => {
       const adminCaller = createCaller(adminUser);
-      const managerCaller = createCaller(managerUser);
+      const financeCaller = createCaller(financeUser);
 
       // Create and activate retainer
       const retainer = await adminCaller.retainers.create({
@@ -368,7 +368,7 @@ describe("Retainer Management Integration Tests", () => {
       createdIds.timeEntries.push(entry1.id);
 
       await adminCaller.timeEntries.submit({ id: entry1.id });
-      await managerCaller.timeEntries.approve({ id: entry1.id });
+      await financeCaller.timeEntries.approve({ id: entry1.id });
 
       // Check usage
       const usage = await adminCaller.retainers.usage({ id: retainer.id });
@@ -382,7 +382,7 @@ describe("Retainer Management Integration Tests", () => {
 
     it("detects contract exceedance", async () => {
       const adminCaller = createCaller(adminUser);
-      const managerCaller = createCaller(managerUser);
+      const financeCaller = createCaller(financeUser);
 
       // Create small retainer
       const retainer = await adminCaller.retainers.create({
@@ -418,7 +418,7 @@ describe("Retainer Management Integration Tests", () => {
       createdIds.timeEntries.push(entry.id);
 
       await adminCaller.timeEntries.submit({ id: entry.id });
-      await managerCaller.timeEntries.approve({ id: entry.id });
+      await financeCaller.timeEntries.approve({ id: entry.id });
 
       // Check usage shows exceedance
       const usage = await adminCaller.retainers.usage({ id: retainer.id });

@@ -13,11 +13,12 @@ import {
   type UserPresenceDocument,
   type MongoUser,
 } from "./mongo";
-import { assertNotSelfApproval, assertRecordScope, assertOrganizationScope, hasPermission } from "./authorization";
+import { assertNotSelfApproval, assertRecordScope, assertOrganizationScope, assertTimeEntryApprovalScope, hasPermission } from "./authorization";
 import type { User } from "./types";
 import { redactFinancialValues } from "./financialAccess";
 import { listUsers, createNotification } from "./db";
 import { idToString as id, orgScopeFilter as orgFilter, parseRecordId as recordId } from "./dbHelpers";
+import { sumAttendanceMinutesInRange, summarizeAttendanceBillableHours, summarizeAttendanceBillableHoursByUser } from "./calculations";
 
 export type { BillingClassification, CurrencyCode, EmploymentStatus, TimeEntryStatus } from "./mongo";
 import type { BillingClassification, CurrencyCode, EmploymentStatus, TimeEntryStatus } from "./mongo";
@@ -731,6 +732,9 @@ export async function transitionTimeEntry(value: string, nextStatus: TimeEntrySt
         const current = await entries.findOne({ _id: key }, { session });
         if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Time entry not found." });
         assertEntryScope(actor, current);
+        if (nextStatus === "Approved" || nextStatus === "Rejected" || nextStatus === "Draft") {
+          assertTimeEntryApprovalScope(actor, current.billingClassification);
+        }
         if (nextStatus === "Approved" || nextStatus === "Rejected") {
           if (actor.id === current.createdBy.toHexString()) {
             assertNotSelfApproval(actor, current.createdBy.toHexString());
@@ -796,6 +800,9 @@ export async function transitionTimeEntry(value: string, nextStatus: TimeEntrySt
     const current = await entries.findOne({ _id: key });
     if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Time entry not found." });
     assertEntryScope(actor, current);
+    if (nextStatus === "Approved" || nextStatus === "Rejected" || nextStatus === "Draft") {
+      assertTimeEntryApprovalScope(actor, current.billingClassification);
+    }
     if (nextStatus === "Approved" || nextStatus === "Rejected") {
       if (actor.id === current.createdBy.toHexString()) {
         assertNotSelfApproval(actor, current.createdBy.toHexString());
@@ -1162,50 +1169,113 @@ function serializeAttendance(row: AttendanceDocument) {
   };
 }
 
+function dateRangeBounds(from: string, to: string) {
+  const start = new Date(`${from}T00:00:00.000Z`);
+  const end = new Date(`${to}T00:00:00.000Z`);
+  end.setUTCDate(end.getUTCDate() + 1);
+  return { start, end };
+}
+
+function attendanceSessionsForRange(sessions: AttendanceDocument[], from: string, to: string, now: Date) {
+  const { start, end } = dateRangeBounds(from, to);
+  const summary = summarizeAttendanceBillableHours(sessions, now);
+  return {
+    ...summary,
+    isSignedIn: start <= now && now < end && sessions.some((session) => session.signOutAt === null),
+    recentSessions: sessions.slice(-10).reverse().map(serializeAttendance),
+  };
+}
+
 export async function getAttendanceStatus(actor: User) {
   const db = await requireMongoDb();
-  const today = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const today = now.toISOString().slice(0, 10);
+  const todayStart = new Date(`${today}T00:00:00.000Z`);
+  const tomorrowStart = new Date(todayStart);
+  tomorrowStart.setUTCDate(tomorrowStart.getUTCDate() + 1);
   const attendance = collection<AttendanceDocument>(db, "attendance");
   const filter = attendanceFilter(actor);
   const openSession = await attendance.findOne({ ...filter, signOutAt: null });
-  const todaySessions = await attendance.find({ ...filter, workDate: today }).sort({ signInAt: 1 }).toArray();
-  const now = Date.now();
-  const completedMinutes = todaySessions.reduce((total, row) => total + (row.signOutAt ? Number(row.durationMinutes) : 0), 0);
-  const liveMinutes = openSession ? Math.max(0, Math.floor((now - openSession.signInAt.getTime()) / 60000)) : 0;
+  const todaySessions = await attendance.find({
+    ...filter,
+    signInAt: { $lt: tomorrowStart },
+    $or: [{ signOutAt: null }, { signOutAt: { $gt: todayStart } }],
+  }).sort({ signInAt: 1 }).toArray();
 
   return {
     isSignedIn: Boolean(openSession),
     openSession: openSession ? serializeAttendance(openSession) : null,
-    todayMinutes: completedMinutes + liveMinutes,
+    openSessionMinutes: openSession ? Math.max(0, Math.floor((now.getTime() - openSession.signInAt.getTime()) / 60000)) : 0,
+    todayMinutes: sumAttendanceMinutesInRange(todaySessions, todayStart, tomorrowStart, now),
     todaySessions: todaySessions.map(serializeAttendance),
   };
 }
 
+export async function getAttendanceBillableSummary(input: { from: string; to: string }, actor: User) {
+  const db = await requireMongoDb();
+  const sessions = await collection<AttendanceDocument>(db, "attendance")
+    .find({ ...attendanceFilter(actor), workDate: { $gte: input.from, $lte: input.to } })
+    .sort({ signInAt: 1 })
+    .toArray();
+  return attendanceSessionsForRange(sessions, input.from, input.to, new Date());
+}
+
+export async function getOrganizationAttendanceBillableSummary(input: { from: string; to: string }, actor: User) {
+  if (!actor.organizationId) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Organization membership is required to view consultant attendance." });
+  }
+  const users = (await listUsers(actor.organizationId))
+    .filter((account) => account.role === "consultant" && account.consultantId && account.status !== "disabled")
+    .map((account) => ({ userId: account.id, consultantId: account.consultantId! }));
+  if (users.length === 0) return [];
+
+  const userIds = users.map((account) => recordId(account.userId));
+  const sessions = await collection<AttendanceDocument>(await requireMongoDb(), "attendance")
+    .find({
+      ...orgFilter(actor),
+      userId: { $in: userIds },
+      workDate: { $gte: input.from, $lte: input.to },
+    })
+    .sort({ signInAt: 1 })
+    .toArray();
+  const now = new Date();
+  return summarizeAttendanceBillableHoursByUser(
+    users,
+    sessions.map((session) => ({ ...session, userId: id(session.userId) })),
+    now,
+  );
+}
+
 export async function listOrganizationAttendance(actor: User) {
   const db = await requireMongoDb();
-  const today = new Date().toISOString().slice(0, 10);
+  const nowDate = new Date();
+  const today = nowDate.toISOString().slice(0, 10);
+  const todayStart = new Date(`${today}T00:00:00.000Z`);
+  const tomorrowStart = new Date(todayStart);
+  tomorrowStart.setUTCDate(tomorrowStart.getUTCDate() + 1);
   const users = await listUsers(actor.organizationId ?? undefined);
   const userIds = users.map((account) => recordId(account.id));
-  const now = Date.now();
+  const now = nowDate.getTime();
   const presenceCutoff = new Date(now - 90_000);
 
   const [rows, presenceRows, billableTotals] = await Promise.all([
     userIds.length > 0
       ? collection<AttendanceDocument>(db, "attendance")
-          .find({
-            userId: { $in: userIds },
-            $or: [{ workDate: today }, { signOutAt: null }],
-          })
-          .sort({ signInAt: -1 })
-          .toArray()
+        .find({
+          userId: { $in: userIds },
+          signInAt: { $lt: tomorrowStart },
+          $or: [{ signOutAt: null }, { signOutAt: { $gt: todayStart } }],
+        })
+        .sort({ signInAt: -1 })
+        .toArray()
       : Promise.resolve([] as AttendanceDocument[]),
     userIds.length > 0
       ? collection<UserPresenceDocument>(db, "userPresence")
-          .find({
-            userId: { $in: userIds },
-            lastSeenAt: { $gte: presenceCutoff },
-          })
-          .toArray()
+        .find({
+          userId: { $in: userIds },
+          lastSeenAt: { $gte: presenceCutoff },
+        })
+        .toArray()
       : Promise.resolve([] as UserPresenceDocument[]),
     collection<TimeEntryDocument>(db, "timeEntries")
       .aggregate<{ _id: ObjectId; billableHours: number; approvedBillableHours: number }>([
@@ -1243,14 +1313,7 @@ export async function listOrganizationAttendance(actor: User) {
       const openSession = sessions.find((session) => session.signOutAt === null);
       const lastSeen = presenceByUser.get(account.id) ?? null;
       const isOnline = Boolean(lastSeen);
-      const todayMinutes = sessions.reduce(
-        (total, session) =>
-          total +
-          (session.signOutAt
-            ? Number(session.durationMinutes)
-            : Math.max(0, Math.floor((now - session.signInAt.getTime()) / 60000))),
-        0,
-      );
+      const todayMinutes = sumAttendanceMinutesInRange(sessions, todayStart, tomorrowStart, nowDate);
       return {
         userId: account.id,
         name: account.name,
@@ -1475,7 +1538,7 @@ export async function getOperationalAlerts(actor: User): Promise<OperationalAler
   }
 
   // Pending timesheet approval backlog (> 48 hours)
-  if (hasPermission(actor.role, "time.approve")) {
+  if (hasPermission(actor.role, "billing.approve")) {
     try {
       const timeEntriesCol = collection<TimeEntryDocument>(db, "timeEntries");
       const twoDaysAgo = new Date(now.getTime() - 48 * 3600 * 1000);
@@ -1492,7 +1555,7 @@ export async function getOperationalAlerts(actor: User): Promise<OperationalAler
           id: "approval-backlog",
           category: "APPROVAL",
           title: "Approval Backlog Pending (>48h)",
-          message: `${staleEntries.length} submitted timesheet entries have been awaiting manager review for more than 48 hours.`,
+          message: `${staleEntries.length} submitted timesheet entries have been awaiting an authorized reviewer for more than 48 hours.`,
           severity: "warning",
           targetRoute: "/approvals",
           metadata: { count: staleEntries.length },

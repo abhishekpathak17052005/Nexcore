@@ -451,8 +451,8 @@ export function OnboardingPage() {
                     }}
                   >
                     <option value="consultant">Consultant — Track billable hours and review assigned projects</option>
-                    <option value="manager">Manager — Manage consultants, approve timesheets, and monitor capacity</option>
-                    <option value="finance">Finance — Financial analytics, billable revenue snapshots, and retainers</option>
+                    <option value="manager">Manager — Manage consultants, approve expenses, and monitor capacity</option>
+                    <option value="finance">Finance — Approve billable timesheets, review financial analytics, and manage retainers</option>
                   </select>
                   <span style={{ fontSize: "12px", color: "#64748B", marginTop: "6px", display: "block" }}>
                     Your organization administrator will review and authorize your final role assignment.

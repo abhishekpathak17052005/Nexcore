@@ -130,19 +130,6 @@ describe("Production Security & Multi-Role Workflow Acceptance", () => {
         lastSignedIn: new Date(),
       };
 
-      const managerUser: User = {
-        id: new ObjectId().toHexString(),
-        openId: "mgr-openId",
-        name: "Mary Manager",
-        email: "mary@nexcore.test",
-        loginMethod: "test",
-        role: "manager",
-        consultantId: null,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        lastSignedIn: new Date(),
-      };
-
       const financeUser: User = {
         id: new ObjectId().toHexString(),
         openId: "fin-openId",
@@ -189,10 +176,10 @@ describe("Production Security & Multi-Role Workflow Acceptance", () => {
         const submitted = await erp.transitionTimeEntry(entry.id, "Submitted", consultantUser);
         expect(submitted.status).toBe("Submitted");
 
-        // 4. Manager reviews and approves
-        const approved = await erp.transitionTimeEntry(entry.id, "Approved", managerUser);
+        // 4. Finance reviews and approves billable time
+        const approved = await erp.transitionTimeEntry(entry.id, "Approved", financeUser);
         expect(approved.status).toBe("Approved");
-        expect(approved.reviewedBy).toBe(managerUser.id);
+        expect(approved.reviewedBy).toBe(financeUser.id);
 
         // 5. Finance inspects revenue metrics
         const finMetrics = await erp.timeEntryMetrics({ from: "2026-10-01", to: "2026-10-31" }, financeUser);
@@ -202,7 +189,7 @@ describe("Production Security & Multi-Role Workflow Acceptance", () => {
         const auditTrail = await erp.listApprovalHistory(entry.id, adminUser);
         expect(auditTrail.length).toBeGreaterThanOrEqual(2);
         const approvedAudit = auditTrail.find((a) => a.newStatus === "Approved");
-        expect(approvedAudit?.actedBy).toBe(managerUser.id);
+        expect(approvedAudit?.actedBy).toBe(financeUser.id);
         expect(approvedAudit?.previousStatus).toBe("Submitted");
 
         // 7. Verify Unassigned user is blocked from viewing entry

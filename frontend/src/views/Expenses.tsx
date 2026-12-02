@@ -72,7 +72,7 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
   const expenses = expensesQuery.data?.items ?? [];
   const metrics = metricsQuery.data;
 
-  const canApprove = can("time.approve");
+  const canApprove = can("expenses.approve");
 
   const filteredExpenses = useMemo(() => {
     return expenses.filter((exp) => {
@@ -253,7 +253,7 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
           <KpiCard
             label="Pending Review"
             value={metrics ? String(metrics.pendingReview) : "—"}
-            detail="Submitted awaiting supervisor audit"
+            detail="Submitted awaiting finance or manager review"
             icon={<AlertCircle size={17} />}
             accent={metrics && metrics.pendingReview > 0 ? "amber" : "teal"}
           />
@@ -340,7 +340,7 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
                     const consultant = consultants.find((c) => c.id === exp.consultantId);
                     const isOwner = user?.consultantId === exp.consultantId;
                     const canEdit = (exp.status === "Draft" || exp.status === "Rejected") && (isOwner || user?.role === "admin");
-                    const canSupervisorApprove = canApprove && exp.status === "Submitted" && !isOwner;
+                    const canReviewExpense = canApprove && exp.status === "Submitted" && !isOwner;
 
                     return (
                       <tr key={exp.id}>
@@ -452,7 +452,7 @@ export default function Expenses({ period, onPeriodChange, consultants, clients,
                                 </button>
                               </>
                             )}
-                            {canSupervisorApprove && (
+                            {canReviewExpense && (
                               <>
                                 <button
                                   type="button"
